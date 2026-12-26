@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "MCP для Telegram и почты",
+    "description": "Подключает локальный stdio MCP-сервер для Telegram Bot API и почты через SMTP/IMAP. Учётные данные хранятся в файле .env рабочей папки.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Telegram and email MCP",
+    "description": "Connects a local stdio MCP server for Telegram Bot API and SMTP/IMAP email. Credentials stay in the workspace .env file.",
+    "detail": "docs/DETAIL.md"
+  }
+}

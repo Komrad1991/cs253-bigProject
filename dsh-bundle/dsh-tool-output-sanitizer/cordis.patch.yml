@@ -1,0 +1,6 @@
+- insert:
+    - id: tool-output-sanitizer
+      name: '@local/dsh-tool-output-sanitizer'
+      config:
+        repairUtf16: true
+        maxScanChars: 400000

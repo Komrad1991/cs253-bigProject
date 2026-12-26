@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/tools/">
+    <Project Path="tools/MockIntegrations/MockIntegrations.csproj" />
+  </Folder>
+  <Project Path="cs253-bigProject/cs253-bigProject.csproj" />
+  <Project Path="tests/TelegramMailMcp.Tests/TelegramMailMcp.Tests.csproj" />
+</Solution>

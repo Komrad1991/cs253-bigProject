@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tool output sanitizer",
+    "description": "Removes NUL bytes and broken control characters from tool results, so a mis-decoded command output cannot make every later model request fail.",
+    "detail": "docs/DETAIL.md"
+  }
+}
