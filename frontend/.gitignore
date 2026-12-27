@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.playwright-cli/
+output/
+
+# Previous design previews
+/home.png
+/motion.png
+/palette.png
