@@ -8,6 +8,7 @@ import threading
 from urllib.parse import urlparse
 from dotenv import dotenv_values
 from . import core as s
+from .access import parse_allowed_users
 from .channels import telegram
 from .server import telegram_get_updates, check_open_incidents, send_daily_report
 
@@ -82,7 +83,7 @@ def handle(update, allowed):
             telegram("setChatMenuButton", chat_id=user, menu_button={"type": "default"})
         except RuntimeError:
             print("Меню не обновлено", flush=True)
-    elif user in allowed:
+    elif allowed is None or user in allowed:
         reply(chat["id"], answer(text))
 
 
@@ -108,11 +109,13 @@ def automate():
 
 
 def main():
-    allowed = {
-        int(x) for x in s.env("TELEGRAM_ALLOWED_USERS", "").split(",") if x.strip()
-    }
+    try:
+        allowed = parse_allowed_users(s.env("TELEGRAM_ALLOWED_USERS", ""))
+    except ValueError as exc:
+        print(exc, flush=True)
+        raise SystemExit(2)
     token = s.env("TELEGRAM_BOT_TOKEN", "")
-    if not token or not allowed or min(allowed) <= 0:
+    if not token:
         raise SystemExit(2)
     key = "telegram.offset." + hashlib.sha256(token.encode()).hexdigest()[:16].upper()
     with s.db() as c:

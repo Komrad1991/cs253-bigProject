@@ -75,7 +75,11 @@ def test_commands(monkeypatch):
         == "https://app.test"
     )
     assert calls[1][0] == "setChatMenuButton"
-    ask("hello", [12])
+    ask("blocked", polling.parse_allowed_users("11, 13"))
+    assert len(calls) == 2
+    ask("hello", polling.parse_allowed_users("11, 12"))
+    ask("public", polling.parse_allowed_users(" * "))
+    assert len(calls) == 4
     assert calls[-1][1]["text"] == "ok"
 
 
@@ -146,3 +150,8 @@ def test_notification_retry(monkeypatch):
     assert s.notify(item["id"])["state"] == "sent"
     assert s.notify(item["id"])["state"] == "skipped"
     assert len(sent) == 2
+
+@pytest.mark.parametrize("value", ["", " ", "12,*", "*,12", "0", "-1", "12,", "bad"])
+def test_invalid_access(value):
+    with pytest.raises(ValueError):
+        polling.parse_allowed_users(value)

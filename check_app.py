@@ -108,7 +108,7 @@ with (
         os.environ,
         TELEGRAM_BOT_TOKEN=token,
         TELEGRAM_ADMIN_IDS="2, 42",
-        TELEGRAM_ALLOWED_USERS="1,2",
+        TELEGRAM_ALLOWED_USERS="*",
         TELEGRAM_NOTIFY_USER="1",
         TELEGRAM_API_BASE_URL=f"http://127.0.0.1:{api.server_port}/",
         TELEGRAM_MINI_APP_URL="https://example.test/",

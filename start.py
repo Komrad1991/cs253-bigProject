@@ -83,7 +83,7 @@ def main():
     if not args.skip_hermes_setup:
         run("scripts/setup_hermes.py", "--skip-telegram-env")
     subprocess.run([hermes, "mcp", "test", "it_support"], check=True)
-    os.execv(sys.executable, [sys.executable, "-X", "utf8", "scripts/pulse_start.py"])
+    os.execv(sys.executable, [sys.executable, "-X", "utf8", "-m", "scripts.pulse_start"])
 
 
 if __name__ == "__main__":

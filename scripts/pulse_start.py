@@ -16,6 +16,10 @@ from urllib.error import HTTPError
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from backend.access import parse_allowed_users
 OUT = ROOT / "artifacts"
 OUT.mkdir(exist_ok=True)
 HOME = OUT / "pulse-home"
@@ -172,12 +176,12 @@ def main(app=None, agent=None, tunnel=None):
             raise SystemExit("Заполните TELEGRAM_BOT_TOKEN в .env")
         if os.getenv("PULSE_DEMO") == "1" or settings.get("PULSE_DEMO") == "1":
             raise SystemExit("Демо нельзя публиковать")
-        if not re.fullmatch(
-            r"\d+(?:\s*,\s*\d+)*", settings.get("TELEGRAM_ALLOWED_USERS", "").strip()
-        ):
-            raise SystemExit(
-                "Заполните TELEGRAM_ALLOWED_USERS в .env числовыми ID через запятую."
-            )
+        try:
+            allowed = parse_allowed_users(settings.get("TELEGRAM_ALLOWED_USERS", ""))
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        if allowed is None:
+            print("Внимание! Все пользователи бота получат доступ к Hermes и его инструментам.", flush=True)
         local_profile = Path(os.environ.get("HERMES_HOME", "")).resolve() == HOME
         if settings.get("PULSE_LMSTUDIO", "1" if local_profile else "0") == "1":
             print("Проверка модели в LM Studio…", flush=True)
