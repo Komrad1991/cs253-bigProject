@@ -17,7 +17,8 @@ def test_cloudflare_command(monkeypatch):
         launcher.cloudflared_command()
 
 
-def test_reconnect_and_retry_menu(tmp_path, monkeypatch):
+@pytest.mark.parametrize("slow_start", [False, True])
+def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start):
     import socket
 
     monkeypatch.setattr(socket, "socket", MagicMock())
@@ -27,7 +28,11 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch):
         "TELEGRAM_BOT_TOKEN=test\nTELEGRAM_ALLOWED_USERS=*\nTELEGRAM_MINI_APP_URL=https://old.test\n"
     )
     monkeypatch.setattr(launcher, "cloudflared_command", lambda: ["cloudflared"])
-    monkeypatch.setattr(launcher, "verify", lambda url: None)
+    def verify(url):
+        if slow_start and url != launcher.LOCAL_URL and clock[0] < 580:
+            raise OSError(-2, "Name or service not known")
+
+    monkeypatch.setattr(launcher, "verify", verify)
     monkeypatch.setattr(launcher, "model", lambda: None)
     processes = []
     menus = []
@@ -42,6 +47,8 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch):
             (tmp_path / name).write_text(
                 f"INF |  https://quick-{len(processes)}.trycloudflare.com  |"
             )
+            if slow_start and len(processes) == 3:
+                (tmp_path / name).write_text("precheck")
         return process
 
     def menu(url):
@@ -56,7 +63,9 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch):
 
     def sleep(seconds):
         clock[0] += seconds
-        assert clock[0] < 180
+        if slow_start and clock[0] == 340:
+            (tmp_path / launcher.TUNNEL_LOG).write_text("https://quick-3.trycloudflare.com")
+        assert clock[0] < (660 if slow_start else 180)
 
     monkeypatch.setattr(launcher, "launch", spawn)
     monkeypatch.setattr(launcher, "set_menu", menu)
@@ -67,4 +76,5 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch):
     assert menus[0] == menus[1] and menus[2] != menus[1]
     assert len(processes) == 4
     assert launcher.config()["TELEGRAM_MINI_APP_URL"] == ""
+    processes[2].terminate.assert_not_called()
     processes[-1].terminate.assert_called_once()

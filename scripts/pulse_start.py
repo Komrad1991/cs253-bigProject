@@ -27,6 +27,8 @@ HOME = OUT / "pulse-home"
 ENV = ROOT / ".env"
 LOCAL_URL = "http://127.0.0.1:8766"
 TUNNEL_LOG = "cloudflared.log"
+URL_TIMEOUT = 300
+UNAVAILABLE_TIMEOUT = 300
 QUICK_URL = re.compile(
     r"https://[a-z0-9][a-z0-9-]*\.trycloudflare\.com(?=[\s/|]|$)", re.I
 )
@@ -189,7 +191,7 @@ def main(app=None, agent=None, tunnel=None):
         command = cloudflared_command()
         save_url("")
         current = None
-        failures = 0
+        unavailable_since = None
         next_check = 0
         menu_ready = False
         try:
@@ -233,7 +235,7 @@ def main(app=None, agent=None, tunnel=None):
                     tunnel = launch(command, TUNNEL_LOG)
                     started = time.monotonic()
                     current = None
-                    failures = 0
+                    unavailable_since = None
                     next_check = 0
                     menu_ready = False
                 if current is None:
@@ -243,9 +245,10 @@ def main(app=None, agent=None, tunnel=None):
                     match = QUICK_URL.search(text)
                     if match:
                         current = match[0]
-                    elif time.monotonic() - started > 90:
+                        print(f"Проверяем адрес {current}", flush=True)
+                    elif time.monotonic() - started >= URL_TIMEOUT:
                         print(
-                            "Cloudflare не выдал адрес за 90 с. Перезапуск. См. artifacts/cloudflared.log",
+                            f"Cloudflare не выдал адрес за {URL_TIMEOUT} с. Перезапуск. См. artifacts/cloudflared.log",
                             flush=True,
                         )
                         stop(tunnel)
@@ -253,16 +256,20 @@ def main(app=None, agent=None, tunnel=None):
                     try:
                         verify(current)
                     except (OSError, ValueError) as error:
-                        failures += 1
+                        now = time.monotonic()
+                        if unavailable_since is None:
+                            unavailable_since = now
+                        remaining = UNAVAILABLE_TIMEOUT - (now - unavailable_since)
                         print(
-                            f"Адрес Cloudflare пока недоступен ({error}, попытка {failures}/6).",
+                            f"{current} пока недоступен ({error}). "
+                            f"До перезапуска туннеля: {max(0, int(remaining))} с.",
                             flush=True,
                         )
-                        next_check = time.monotonic() + 8
-                        if failures >= 6:
+                        next_check = now + min(10, remaining)
+                        if remaining <= 0:
                             stop(tunnel)
                     else:
-                        failures = 0
+                        unavailable_since = None
                         if not menu_ready:
                             save_url(current)
                             try:
