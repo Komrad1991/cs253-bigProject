@@ -18,7 +18,7 @@ OUT = ROOT / 'artifacts'
 OUT.mkdir(exist_ok=True)
 HOME = OUT / 'pulse-home'
 SERVER = ROOT / 'dist/ItSupportMcp' / ('TelegramMailMcp' + EXE_SUFFIX)
-DLL = 'TelegramMiniApp/bin/Release/net10.0/TelegramMiniApp.dll'
+DLL = 'TelegramMiniApp/bin/Release/net11.0/TelegramMiniApp.dll'
 ENV = ROOT / '.env'
 SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
        '-i', 'artifacts/tunnel_key', '-o', 'StrictHostKeyChecking=accept-new',

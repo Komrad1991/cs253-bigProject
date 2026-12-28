@@ -171,7 +171,7 @@ TelegramMailMcp (getUpdates, проверка отправителя, sendMessag
 Hermes Agent (chat --oneshot) ──► LLM (провайдер и модель задаются в Hermes)
    │  MCP over stdio, инструменты mcp__it_support__*
    ▼
-TelegramMailMcp.exe (C# / .NET 10)
+TelegramMailMcp.exe (C# / .NET 11)
    ├─ проверка аргументов
    ├─ ClipsEngine: clipspy → ClipsEngine/rules/*.clp → приоритет, действия, причины
    ├─ SQLite: инцидент, история, отметки уведомлений

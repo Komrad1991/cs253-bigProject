@@ -4,7 +4,7 @@
 на русском языке, регистрирует инциденты, определяет критичность экспертными
 правилами CLIPS, хранит данные в SQLite, уведомляет ответственных и формирует отчёты.
 
-Проект вырос из существующего сервера **TelegramMailMcp** (C#, .NET 10, MCP over stdio).
+Проект вырос из существующего сервера **TelegramMailMcp** (C#, .NET 11, MCP over stdio).
 Все девять прежних инструментов Telegram и почты сохранены; сервер расширен моделями
 инцидентов, SQLite, CLIPS-воркером и восемью новыми MCP-инструментами.
 
@@ -78,7 +78,7 @@ Hermes Agent  ──►  LLM, подключённая через Hermes (про
    │  понимает текст, извлекает факты, выбирает MCP-инструмент
    │  MCP over stdio (JSON-RPC)
    ▼
-TelegramMailMcp (C#, .NET 10) — собственный MCP-сервер
+TelegramMailMcp (C#, .NET 11) — собственный MCP-сервер
    ├─► ClipsEngine (Python 3.11 + clipspy, JSON Lines) — приоритет, действия, причины
    ├─► SQLite (Data/incidents.db) — инциденты, история статусов, уведомления
    └─► Telegram Bot API (sendMessage) — уведомления ответственному чату и дневной отчёт
@@ -203,7 +203,7 @@ CLIPS выполняет правило-за-правилом (salience зада
 
 Требуется:
 
-- .NET SDK 10+ (проект собран на SDK 11.0.101, целевая платформа `net10.0`);
+- .NET SDK 11+ (проект собран на SDK 11.0.101, целевая платформа `net11.0`);
 - Python 3.11+ для `clipspy` (в проекте использован `py -3.11`; `clipspy 1.0.6` имеет
   wheel-пакеты для Python 3.9–3.14 на Linux x86_64/aarch64);
 - установленный Hermes Agent (здесь проверен v1.0.8);
@@ -340,7 +340,7 @@ SSH-туннель. Для новой установки используйте 
 
 ### Первый запуск
 
-Установите .NET SDK 10 с ASP.NET Core Runtime 10, Python 3.9+ с модулем venv,
+Установите .NET SDK 11 с ASP.NET Core Runtime 11, Python 3.9+ с модулем venv,
 Node.js 22.12+ с npm, OpenSSH Client и Hermes Agent. Команды `dotnet`, `node`, `npm`,
 `ssh`, `ssh-keygen` и `hermes` должны быть доступны в PATH. Для сборки нужен доступ
 к NuGet, PyPI и npm. Для туннеля нужен исходящий доступ к tunnelhunt.ru по TCP 2222.
@@ -436,7 +436,7 @@ rsync -a --exclude .venv --exclude bin --exclude obj --exclude dist \
 cd ~/cs253-bigProject && ./start.sh
 ```
 
-### Прежняя проверка серверной части Linux до добавления Mini App
+### Архивные результаты для .NET 10 до добавления Mini App
 
 Проверка выполнена в чистом контейнере `mcr.microsoft.com/dotnet/sdk:10.0`
 (Ubuntu 24.04, .NET SDK 10.0.405, Python 3.12, `clipspy 1.0.6`) на копии репозитория
@@ -503,7 +503,7 @@ dotnet run --project .\tools\MockIntegrations -- --write-env .\.env.demo   # о�
 hermes mcp test it_support
 ```
 
-Фактические результаты на момент сдачи:
+Архивные результаты до перехода на .NET 11:
 
 - `dotnet test`: **56 пройдено, 0 не пройдено** (43 исходных теста Telegram/почты сохранены);
 - Python `unittest`: **14 пройдено**;

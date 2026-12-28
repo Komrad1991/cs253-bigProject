@@ -17,7 +17,7 @@ try {
     }
     dotnet build TelegramMiniApp -c Release --verbosity quiet
     if ($LASTEXITCODE) {throw "dotnet build failed"}
-    $dll = "TelegramMiniApp/bin/Release/net10.0/TelegramMiniApp.dll"
+    $dll = "TelegramMiniApp/bin/Release/net11.0/TelegramMiniApp.dll"
     if ($Mode -eq "build") { return }
     switch ($Mode) {
         "demo" {dotnet $dll --demo}

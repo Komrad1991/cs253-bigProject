@@ -99,19 +99,22 @@ done
 
 section '.NET SDK'
 if ! command -v dotnet >/dev/null 2>&1; then
-    fail 'команда dotnet не найдена. Установите .NET SDK 10: https://dotnet.microsoft.com/download'
+    fail 'команда dotnet не найдена. Установите .NET SDK 11: https://dotnet.microsoft.com/download'
 else
     dotnet_version="$(dotnet --version 2>/dev/null | tr -d '\r\n ')"
-    if version_at_least "$dotnet_version" "10.0"; then
+    if version_at_least "$dotnet_version" "11.0"; then
         ok "dotnet $dotnet_version"
     else
-        fail "нужен .NET SDK 10+, найден '$dotnet_version'"
+        fail "нужен .NET SDK 11+, найден '$dotnet_version'"
     fi
-    if dotnet --list-runtimes 2>/dev/null | grep -q 'Microsoft.NETCore.App 10\.'; then
-        ok 'среда выполнения .NET 10 найдена'
-    else
-        warn 'не найдена среда выполнения .NET 10 (dotnet --list-runtimes) — потребуется установка SDK целиком'
-    fi
+    runtimes="$(dotnet --list-runtimes 2>/dev/null)"
+    for runtime in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
+        if grep -Fq "$runtime 11." <<< "$runtimes"; then
+            ok "$runtime 11 найден"
+        else
+            fail "Не найден $runtime 11. Установите .NET SDK 11."
+        fi
+    done
 fi
 
 section 'Python и clipspy'

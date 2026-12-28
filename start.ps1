@@ -365,7 +365,11 @@ try {
 
     Write-Step 'Проверка окружения'
     if ($null -eq (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-        throw 'Команда dotnet не найдена. Установите .NET SDK 10 или новее.'
+        throw 'Команда dotnet не найдена. Установите .NET SDK 11 или новее.'
+    }
+    $sdkVersion = & dotnet --version
+    if ($LASTEXITCODE -ne 0 -or $sdkVersion -notmatch '^(\d+)\.' -or [int]$Matches[1] -lt 11) {
+        throw "Для net11.0 нужен .NET SDK 11 или новее. Обнаружен $sdkVersion."
     }
     if (-not (Test-Path -LiteralPath $slnx)) {
         throw "Не найдено решение: $slnx"

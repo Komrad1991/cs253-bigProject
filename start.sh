@@ -332,7 +332,11 @@ printf 'Режим запуска:   %s\n' "$MODE"
 
 step 'Проверка окружения'
 if ! command -v dotnet >/dev/null 2>&1; then
-    die 'Команда dotnet не найдена. Установите .NET SDK 10 или новее.'
+    die 'Команда dotnet не найдена. Установите .NET SDK 11 или новее.'
+fi
+sdk_version="$(dotnet --version)" || die 'Не удалось определить версию .NET SDK.'
+if [[ ! "$sdk_version" =~ ^([0-9]+)\. ]] || (( BASH_REMATCH[1] < 11 )); then
+    die "Для net11.0 нужен .NET SDK 11 или новее. Обнаружен $sdk_version."
 fi
 if [[ ! -f "$SLNX" ]]; then
     die "Не найдено решение: $SLNX"

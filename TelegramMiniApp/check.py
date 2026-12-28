@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 import uuid
 
 root = Path(__file__).resolve().parents[1]
-dll = root / "TelegramMiniApp/bin/Release/net10.0/TelegramMiniApp.dll"
+dll = root / "TelegramMiniApp/bin/Release/net11.0/TelegramMiniApp.dll"
 token = "12345:test_only"
 calls = []
 
