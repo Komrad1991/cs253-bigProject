@@ -50,6 +50,25 @@ def signed(uid, age=0):
     return urlencode(fields)
 
 
+def check_admin_pages():
+    with urlopen("http://127.0.0.1:8766/?demo=2") as response:
+        assert b'id="adminOpen"' not in response.read()
+    for path, marker in [("/desk", b'id="root"'), ("/api/admin/panel", b'id="adminOpen"')]:
+        for uid, expected in [(None, 401), (signed(2, 90000), 401), (1, 403), (2, 200), (42, 200)]:
+            headers = {"X-Demo": "2"}
+            if uid is not None:
+                headers["X-Telegram"] = signed(uid) if isinstance(uid, int) else uid
+            req = Request("http://127.0.0.1:8766" + path + "?demo=2&admin=true", headers=headers)
+            try:
+                response = urlopen(req, timeout=5)
+            except HTTPError as error:
+                response = error
+            with response:
+                assert response.status == expected, (path, response.status, expected)
+                assert (marker in response.read()) == (expected == 200)
+                assert response.headers.get("Cache-Control") == "no-store"
+
+
 def request(user, route, body=None, status=200, key=None):
     headers = {
         "X-Telegram": signed(user) if isinstance(user, int) else user,
@@ -78,7 +97,8 @@ with (
     env = dict(
         os.environ,
         TELEGRAM_BOT_TOKEN=token,
-        TELEGRAM_ADMIN_IDS="2",
+        TELEGRAM_ADMIN_IDS="2, 42",
+        TELEGRAM_ALLOWED_USERS="1,2",
         TELEGRAM_NOTIFY_USER="1",
         TELEGRAM_API_BASE_URL=f"http://127.0.0.1:{api.server_port}/",
         TELEGRAM_MINI_APP_URL="https://example.test/",
@@ -101,6 +121,9 @@ with (
             except URLError:
                 time.sleep(0.2)
         assert proc.poll() is None
+        check_admin_pages()
+        assert request(2, "me")["admin"]
+        assert not request(1, "me")["admin"]
         for invalid in ["", signed(2) + "x", signed(2, 90000)]:
             request(invalid, "me", status=401)
         body = dict(
@@ -125,7 +148,7 @@ with (
         assert request(1, route)["history"][-1]["status"] == "IN_PROGRESS"
         assert calls[-1][0] == "sendMessage" and str(calls[-1][1]["chat_id"]) == "1"
         print(
-            "OK: menu, authentication, user isolation, deduplication, CLIPS, status, notification"
+            "OK: menu, admin pages, authentication, user isolation, deduplication, CLIPS, status, notification"
         )
     finally:
         proc.terminate()

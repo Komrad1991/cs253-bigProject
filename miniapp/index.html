@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IT Поддержка</title><link rel="icon" href="data:,">
+<script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+<link rel="stylesheet" href="style.css">
+<main>
+<header><svg aria-hidden="true" viewBox="0 0 40 40">
+<defs><linearGradient id="brand" x2=".8" y2="1"><stop stop-color="#f2eaff"/><stop offset=".65" stop-color="var(--accent)"/></linearGradient></defs>
+<path fill="url(#brand)" stroke="none" d="M12 2H28Q39 2 39 13V23Q39 33 28 33H18L9 39Q7 40 7 37V32Q1 30 1 23V13Q1 2 12 2Z"/>
+<path stroke="#211d30" stroke-width="3.3" d="M11 12L17 18 11 24M22 24H29"/>
+</svg>IT Поддержка</header>
+<div class="dock"><nav><button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10L12 3 21 10V21H15V14H9V21H3Z"/></svg>Главная</button><button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5V10H8M3 10A9 9 0 1 1 4 17M12 7V12L16 14"/></svg>История</button><button id="create" aria-label="Новая заявка"><svg viewBox="0 0 24 24"><path d="M12 5V19M5 12H19"/></svg></button><button id="helpLink"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2M12 17h.01"/></svg>Помощь</button><button><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21A8 7 0 0 1 20 21Z"/></svg>Профиль</button></div>
+<div id="dashboard">
+<div class="row"><h2>Мои заявки</h2><div class="period" role="group" aria-label="Период">
+<button aria-pressed="true">Неделя</button><button aria-pressed="false">Месяц</button></div></div>
+<div class="grid">
+<article><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5H20V19H4ZM8 10H16M8 14H13"/></svg>Всего заявок</label>
+<strong></strong>
+<svg class="graph" viewBox="0 0 150 56"><defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".45"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+<path fill="url(#area)" stroke="none" d="M0 43Q14 43 23 32T49 33T75 25T98 19T125 16T150 6V56H0Z"/>
+<path d="M0 43Q14 43 23 32T49 33T75 25T98 19T125 16T150 6"/></svg>
+<small></small></article>
+<article><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3M9 10L13 14 21 5"/></svg>Решено</label>
+<div class="dial"><svg viewBox="0 0 140 116"><defs><linearGradient id="arc"><stop stop-color="currentColor"/><stop offset="1" stop-color="#f580dc"/></linearGradient></defs>
+<path id="track" d="M22 104A56 56 0 1 1 118 104" pathLength="100" stroke="#49494f"/>
+
+<path id="progress" d="M22 104A56 56 0 1 1 118 104" pathLength="100" stroke="url(#arc)"/></svg>
+<div><strong></strong><small></small></div></div></article>
+<article><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14"/></svg>Новые</label>
+<strong></strong><div class="line"></div><small>Ждут обработки</small></article>
+<article><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12H7L10 4 14 20 17 12H22"/></svg>В работе</label>
+<strong></strong><div class="bars"></div><small>По дате создания</small></article>
+</div>
+<div class="row"><h2>Последние заявки</h2><button onclick="show(1)">Все ›</button></div>
+<div id="recent"></div>
+<footer>Загрузка…</footer>
+</div>
+<form id="request" hidden>
+<div class="steps"><span>Новая заявка</span><small aria-live="polite">Шаг 1 из 2</small></div>
+<div class="meter"></div>
+<div class="page">
+<h2>Опишите проблему</h2>
+<label>Что случилось?<input name="titleText" required minlength="3" maxlength="200" placeholder="Например, не работает VPN"></label><label>Подробности<textarea name="details" required minlength="5" maxlength="4000" rows="3" placeholder="Когда началась проблема? Что пишет система?"></textarea></label><label>Сервис или устройство<input name="service" maxlength="100" placeholder="Если известно"></label>
+<p>Не указывайте пароли, коды и токены.</p>
+<button type="button" id="next">Далее →</button>
+</div>
+<div class="page" hidden>
+<h2>Уточните детали</h2>
+<label>Категория<select name="category"><option>Не знаю</option><option>Сеть</option><option>Сервер</option><option>База данных</option><option>Приложение</option><option>Оборудование</option><option>Доступ</option><option>Другое</option></select></label><label>Кого затронуло?<select name="scope"><option>Не знаю</option><option>Только меня</option><option>Нескольких пользователей</option><option>Всю команду</option><option>Всех пользователей сервиса</option></select></label><label>Как работает сервис?<select name="state"><option>Не знаю</option><option>Работает нормально</option><option>Работает медленно</option><option>Недоступен</option><option>Работает с перебоями</option></select></label>
+<div class="actions"><button type="button" id="prev">Назад</button><button>Проверить заявку</button></div>
+</div>
+</form>
+<form hidden>
+<h2>История заявок</h2><div id="tickets"></div>
+<div class="lookup"><label>Проверить статус<input name="ticket" required inputmode="numeric" pattern="[1-9][0-9]{0,17}" placeholder="Номер заявки"></label>
+<button>Проверить</button></div>
+</form>
+<section hidden>
+<h2>Проверка заявки</h2>
+<label>Проверьте текст<textarea readonly rows="9"></textarea></label>
+<p role="status">Заявка будет отправлена в службу поддержки.</p>
+<button>Отправить заявку</button>
+<button style="background:transparent;color:inherit">Вернуться к форме</button>
+</section>
+<section id="profile" hidden>
+<div class="identity">
+<div class="portrait">
+<svg viewBox="0 0 100 100" aria-hidden="true" style="stroke:none">
+<circle cx="50" cy="50" r="50" fill="#dad5ff"/>
+<path fill="#29243f" d="M7 84C4 65 21 66 23 38C25 2 72 3 76 34S94 59 92 85Z"/>
+<path fill="#7964d7" d="M12 100Q14 71 43 69H58Q86 71 91 100Z"/>
+<path fill="#edaa8b" d="M42 53V68L36 70Q51 89 65 70L58 68V53"/>
+<path fill="#ffc9a9" d="M32 40Q48 37 58 23Q61 34 71 38V47Q70 64 55 65Q39 64 34 50Q26 50 27 43Q28 39 32 40"/>
+<g fill="#29243f"><ellipse cx="46" cy="43" rx="1.7" ry="2.4"/><ellipse cx="63" cy="43" rx="1.7" ry="2.4"/></g>
+<path d="M51 54Q55 57 59 53" stroke="#ad5858"/>
+<circle cx="32" cy="51" r="2" fill="white"/>
+</svg>
+<span><svg viewBox="0 0 24 24"><path fill="white" stroke="none" d="M2 11L22 3 18 21 11 16 8 19 9 14 18 7 7 13Z"/></svg></span>
+</div>
+<div><h2>Пользователь</h2><small></small></div>
+</div>
+
+<div class="row"><h2>Быстрый доступ</h2><button id="manage">Изменить</button></div>
+<div id="shortcuts"></div>
+<div id="picker" hidden><p>Закрепите до четырёх инструкций на этом устройстве.</p></div>
+<h2>Оформление</h2>
+<div class="prefs">
+<details><summary><svg viewBox="0 0 24 24"><path d="M12 21A9 9 0 1 1 21 12Q21 16 17 15T14 19Q15 21 12 21Z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/></svg>Цветовая палитра<i></i></summary>
+<button style="--swatch:#779fff">Синяя</button>
+<button style="--swatch:#a78aff">Фиолетовая</button>
+<button style="--swatch:#53debd">Изумрудная</button>
+<button style="--swatch:#ff95c8">Розовая</button>
+<button style="--swatch:#ffb36b">Персиковая</button>
+<button style="--swatch:#83ddff">Голубая</button>
+</details></div>
+</section>
+<div id="help" hidden>
+<div id="filters"></div>
+<div class="prefs help">
+<details><summary><svg viewBox="0 0 24 24"><path d="M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16M12 20h.1"/></svg>Не подключается VPN</summary>
+<p>Отключите VPN и проверьте, открываются ли сайты. Если интернет работает, подключитесь заново. Запишите код ошибки и время сбоя.</p>
+<button data-category="Сеть" data-service="VPN">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>Не могу войти в аккаунт</summary>
+<p>Проверьте раскладку и Caps Lock. Если видите сообщение о блокировке, прекратите попытки входа. Укажите в заявке название сервиса и текст ошибки.</p>
+<button data-category="Доступ">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M8 21h8M12 8v3M12 14h.1"/></svg>Зависло приложение</summary>
+<p>Если возможно, сохраните работу. Проверьте, реагируют ли другие программы. Укажите название приложения и последнее действие перед зависанием.</p>
+<button data-category="Приложение">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7L12 13 20 7"/></svg>Не приходят письма</summary>
+<p>Проверьте папку «Спам», правила пересылки и свободное место в ящике. Откройте веб-версию почты. Если письмо там есть, укажите, в каком приложении оно не появилось.</p>
+<button data-category="Приложение" data-service="Почта">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><path d="M6 9V3H18V9M6 17H3V9H21V17H18M6 14H18V21H6ZM17 11H18"/></svg>Принтер не печатает</summary>
+<p>Проверьте, выбран ли нужный принтер, есть ли бумага и нет ли ошибки на дисплее. Посмотрите, не приостановлена ли очередь печати. Укажите модель принтера и кабинет.</p>
+<button data-category="Оборудование" data-service="Принтер">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12H21M12 3Q4 12 12 21Q20 12 12 3"/></svg>Нет интернета</summary>
+<p>Проверьте подключение к Wi-Fi или сетевой кабель. Откройте несколько сайтов. Уточните, есть ли связь у коллег, и укажите в заявке, где пропала сеть.</p>
+<button data-category="Сеть" data-service="Интернет">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><path d="M3 7H8L15 3V21L8 17H3ZM18 9Q21 12 18 15"/></svg>Нет звука на встрече</summary>
+<p>Проверьте громкость и устройство вывода в настройках звонка. Запустите проверку динамиков. Если звук есть в других программах, укажите название приложения для встреч.</p>
+<button data-category="Оборудование" data-service="Звук">Создать заявку</button></details>
+<details><summary><svg viewBox="0 0 24 24"><path d="M3 6H10L12 8H21V20H3ZM12 12V16M10 14H14"/></svg>Нет доступа к папке</summary>
+<p>Проверьте, что вошли с рабочей учётной записью. Если общая папка доступна только через VPN, проверьте соединение. Укажите название папки и нужные права — чтение или редактирование.</p>
+<button data-category="Доступ" data-service="Общая папка">Создать заявку</button></details>
+</div>
+<aside><h3>Что указать в заявке</h3>
+<p>Когда возникла проблема, кого она затронула и что вы уже пробовали. Если есть сообщение об ошибке, добавьте его текст.</p>
+<small>Не отправляйте пароли и коды входа.</small></aside>
+</div>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+const tabs = [...document.querySelectorAll('nav button:not([id])')];
+const forms = [...document.forms];
+const preview = document.querySelector('section');
+const draft = preview.querySelector('textarea');
+const hint = preview.querySelector('p');
+const initialHint = hint.textContent;
+const [copy, back] = preview.querySelectorAll('button');
+const profile = document.querySelector('#profile');
+const user = tg?.initDataUnsafe?.user;
+if (user) {
+  const name = [user.first_name,user.last_name].filter(Boolean).join(' ');
+  profile.querySelector('h2').textContent = name;
+  profile.querySelector('.identity small').textContent = user.username ? '@'+user.username : '';
+  const avatar = profile.querySelector('.portrait > svg');
+  const initial = document.createTextNode(Array.from(name)[0] || 'T');
+  avatar.replaceWith(initial);
+  if (user.photo_url?.startsWith('https://')) {
+    const photo = new Image();
+    photo.alt = '';
+    photo.referrerPolicy = 'no-referrer';
+    photo.onload = () => initial.replaceWith(photo);
+    photo.src = user.photo_url;
+  }
+}
+const helpPage = document.querySelector('#help');
+const guides = [...helpPage.querySelectorAll('.help details')];
+const filters = document.querySelector('#filters');
+const picker = document.querySelector('#picker');
+const shortcuts = document.querySelector('#shortcuts');
+const manage = document.querySelector('#manage');
+const topic = guide => guide.querySelector('button').dataset.category;
+const title = guide => guide.querySelector('summary').textContent;
+let filter = 'Все';
+function filterGuides() {
+  for (const guide of guides) {
+    guide.hidden = (filter !== 'Все' && topic(guide) !== filter);
+  }
+  for (const btn of filters.children) btn.setAttribute('aria-pressed', btn.value === filter);
+}
+for (const name of ['Все', ...new Set(guides.map(topic))]) {
+  const btn = document.createElement('button');
+  btn.value = name;
+  btn.textContent = name === 'Приложение' ? 'Программы' : name;
+  btn.onclick = () => { filter = name; filterGuides(); };
+  filters.append(btn);
+}
+filterGuides();
+let pinned = guides.slice(0,2).map(title);
+try {
+  const savedPins = JSON.parse(localStorage.getItem('supportPins'));
+  if (Array.isArray(savedPins)) pinned = savedPins.filter(t => guides.some(g => title(g) === t)).slice(0,4);
+} catch {}
+function renderPins() {
+  shortcuts.replaceChildren();
+  if (!pinned.length) shortcuts.textContent = 'Нажмите «Изменить», чтобы выбрать инструкции.';
+  for (const guide of guides) {
+    const selected = pinned.includes(title(guide));
+    const box = picker.querySelectorAll('input')[guides.indexOf(guide)];
+    box.checked = selected;
+    box.disabled = !selected && pinned.length >= 4;
+    if (!selected) continue;
+    const card = document.createElement('button');
+    card.append(guide.querySelector('svg').cloneNode(true),title(guide));
+    card.onclick = () => {
+      filter = 'Все';
+      filterGuides();
+      for (const item of guides) item.open = item === guide;
+      show(4);
+      guide.querySelector('summary').focus({preventScroll:true});
+      guide.scrollIntoView({block:'center'});
+    };
+    shortcuts.append(card);
+  }
+}
+for (const guide of guides) {
+  const label = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.onchange = () => {
+    pinned = box.checked ? [...pinned,title(guide)] : pinned.filter(t => t !== title(guide));
+    try { localStorage.setItem('supportPins', JSON.stringify(pinned)); } catch {}
+    renderPins();
+  };
+  label.append(box,title(guide));
+  picker.append(label);
+}
+manage.onclick = () => {
+  picker.hidden = !picker.hidden;
+  shortcuts.hidden = !picker.hidden;
+  manage.textContent = picker.hidden ? 'Изменить' : 'Готово';
+};
+renderPins();
+for (const button of helpPage.querySelectorAll('[data-category]')) {
+  button.onclick = () => {
+    const fields = forms[0].elements;
+    if (!fields.titleText.value && !fields.service.value && !fields.details.value &&
+        fields.category.selectedIndex === 0) {
+      step(false);
+      fields.titleText.value = button.parentElement.querySelector('summary').textContent;
+      fields.category.value = button.dataset.category;
+      fields.service.value = button.dataset.service || '';
+    }
+    show(3);
+  };
+}
+const colors = [...profile.querySelectorAll('.prefs button:not([data-category])')];
+function selectColor(button) {
+  const color = button.style.getPropertyValue('--swatch');
+  document.documentElement.style.setProperty('--accent', color);
+  colors.forEach(item => item.setAttribute('aria-pressed', item === button));
+  try { localStorage.setItem('supportAccent', color); } catch {}
+}
+let saved;
+try { saved = localStorage.getItem('supportAccent'); } catch {}
+selectColor(colors.find(item => item.style.getPropertyValue('--swatch') === saved) || colors[1]);
+colors.forEach(item => item.onclick = () => selectColor(item));
+const dashboard = document.querySelector('#dashboard');
+const periods = dashboard.querySelectorAll('.period button');
+const tickets = document.querySelector('#tickets');
+const recent = document.querySelector('#recent');
+const footer = dashboard.querySelector('footer');
+const labels = {NEW:'Новая', IN_PROGRESS:'В работе', RESOLVED:'Решено', CLOSED:'Закрыта'};
+const closed = row => ['RESOLVED','CLOSED'].includes(row.status);
+let rows = [], pending, requestId;
+async function api(path, body) {
+  const headers = {'X-Telegram':tg?.initData || ''};
+  if (location.hostname==='127.0.0.1') headers['X-Demo']=new URLSearchParams(location.search).get('demo') || '1';
+  if (body) headers['Content-Type']='application/json';
+  if (body && path==='incidents') headers['X-Request-Id']=requestId;
+  const response = await fetch('/api/'+path, {headers, method:body?'POST':'GET', body:JSON.stringify(body)});
+  if (response.ok && path==='admin/panel') return response.text();
+  const result = await response.json();
+  if (!response.ok) throw Error(result.detail || 'Ошибка сервера');
+  return result;
+}
+let admin = null, fetchNumber = 0;
+async function loadAdminPanel() {
+  const markup = await api('admin/panel');
+  document.querySelector('main').insertAdjacentHTML('beforeend', markup);
+  const byId = id => document.getElementById(id);
+  const queueState = byId('queueState'), queuePriority = byId('queuePriority'), findTicket = byId('findTicket');
+  const sheet = byId('ticketSheet'), info = byId('ticketInfo');
+  const priorityText = {CRITICAL:'Критический',HIGH:'Высокий',NEEDS_TRIAGE:'Уточнить',MEDIUM:'Средний',LOW:'Низкий'};
+  const rank = row => Object.keys(priorityText).indexOf(row.decision.priority);
+  const urgent = row => ['CRITICAL','HIGH'].includes(row.decision.priority);
+  const stamp = time => new Date(time).toLocaleString('ru-RU',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+  let saving = false;
+  function element(tag, value, cls) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    if (cls) node.className = cls;
+    return node;
+  }
+  function adminCard(row) {
+    const item = element('button','','adminCard');
+    item.type = 'button';
+    const meta = element('div','','adminMeta');
+    meta.append(element('small','№'+row.id+' · '+stamp(row.created)),element('em',priorityText[row.decision.priority] || row.decision.priority,row.decision.priority));
+    const subtitle = element('div','','adminMeta');
+    subtitle.append(element('small',row.service_name+' · '+row.source),element('small',labels[row.status]+' ›',closed(row)?'done':'state'));
+    item.append(meta, element('b', row.title), subtitle);
+    item.onclick = () => openTicket(row.id);
+    return item;
+  }
+  function renderQueue() {
+    const open = rows.filter(r=>!closed(r));
+    for (const btn of byId('workload').querySelectorAll('[data-filter]')) {
+      const filter = btn.dataset.filter;
+      btn.querySelector('b').textContent = open.filter(r=>filter==='urgent'?urgent(r):r.status===filter).length;
+    }
+    const query = findTicket.value.trim().toLowerCase().replace(/^[№#]\s*/,'');
+    const state = queueState.value, priority = queuePriority.value;
+    const list = rows.filter(r=>
+      (state==='open' ? !closed(r) : !state || r.status===state) &&
+      (priority==='urgent' ? urgent(r) : !priority || r.decision.priority===priority) &&
+      (!query || String(r.id)===query || (r.title+' '+r.service_name).toLowerCase().includes(query))
+    ).sort((a,b)=>Number(closed(a))-Number(closed(b)) || rank(a)-rank(b) || b.id-a.id);
+    byId('found').textContent = 'Найдено '+list.length+' из '+rows.length;
+    tickets.replaceChildren(...list.map(adminCard));
+    if (!list.length) tickets.append(element('p',rows.length?'По этим условиям заявок нет.':'Заявок пока нет.'));
+  }
+  function toQueue(filter='open') {
+    queueState.value = filter==='urgent'?'open':filter;
+    queuePriority.value = filter==='urgent'?'urgent':'';
+    findTicket.value = '';
+    renderQueue();
+    show(1);
+  }
+  function setupAdmin() {
+    const bar = byId('adminBar'), workload = byId('workload'), filters = byId('adminFilters');
+    document.querySelector('main > header').append(byId('adminOpen'));
+    bar.remove();
+    byId('adminOpen').onclick = () => toQueue();
+    dashboard.prepend(workload);
+    workload.hidden = false;
+    byId('allOpen').onclick = () => toQueue();
+    workload.querySelectorAll('button[data-filter]').forEach(b=>b.onclick=()=>toQueue(b.dataset.filter));
+    dashboard.querySelector('.period').previousElementSibling.textContent = 'Статистика';
+    dashboard.querySelector('#recent').previousElementSibling.querySelector('button').onclick = () => toQueue('');
+    tabs[1].lastChild.textContent = 'Очередь';
+    forms[1].querySelector('h2').textContent = 'Очередь заявок';
+    forms[1].querySelector('.lookup').hidden = true;
+    forms[1].elements.ticket.disabled = true;
+    tickets.before(filters);
+    filters.hidden = false;
+    findTicket.oninput = queueState.onchange = queuePriority.onchange = renderQueue;
+    byId('clearQueue').onclick = () => toQueue('');
+    profile.querySelector('.identity h2').after(element('small','Администратор','state'));
+    byId('closeSheet').onclick = () => sheet.close();
+    sheet.oncancel = e => { if (saving) e.preventDefault(); };
+  }
+  const transitions = {NEW:['IN_PROGRESS','CLOSED'],IN_PROGRESS:['RESOLVED','CLOSED'],RESOLVED:['CLOSED','IN_PROGRESS'],CLOSED:[]};
+  function displayTicket(data) {
+    byId('ticketMeta').textContent = '№'+data.id+' · '+data.source+' · '+stamp(data.created);
+    byId('sheetTitle').textContent = data.title;
+    const body = byId('ticketBody'), actions = byId('ticketActions');
+    body.replaceChildren(element('small',data.service_name+' · '+labels[data.status],'state'),
+      element('p',data.description,'description'),element('h3','Решение CLIPS'));
+    const level = data.decision.priority;
+    body.append(element('em',priorityText[level] || level,level));
+    for (const reason of data.decision.reasons || []) body.append(element('p',reason));
+    if (data.decision.matched_rules?.length) body.append(element('small','Правило · '+data.decision.matched_rules.join(', ')));
+    body.append(element('h3','История статусов'));
+    const events = data.history || [];
+    if (!events.some(h=>h.status==='NEW')) body.append(element('p',stamp(data.created)+' · Новая'));
+    for (const h of [...events].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))) {
+      body.append(element('p',stamp(h.at)+' · '+(labels[h.status] || h.status)+(h.comment?' — '+h.comment:'')));
+    }
+    actions.replaceChildren();
+    for (const status of transitions[data.status] || []) {
+      const caption = status==='IN_PROGRESS' ? (data.status==='RESOLVED'?'Вернуть в работу':'Взять в работу') :
+        status==='RESOLVED'?'Отметить решённой':'Закрыть заявку';
+      const button = element('button',caption,status==='CLOSED'?'finalize':'');
+      button.onclick = async () => {
+        if (saving) return;
+        if (status==='CLOSED' && !confirm('Закрыть заявку №'+data.id+'? Вернуть её в работу будет нельзя.')) return;
+        saving = true;
+        info.textContent = 'Сохраняем…';
+        byId('closeSheet').disabled = true;
+        actions.querySelectorAll('button').forEach(b=>b.disabled=true);
+        try {
+          const updated = await api('incidents/'+data.id+'/status',{status});
+          displayTicket(updated);
+          info.textContent = 'Сохранено · '+labels[updated.status];
+          await reload();
+        } catch (e) { info.textContent = e.message; }
+        finally {
+          saving = false;
+          byId('closeSheet').disabled = false;
+          actions.querySelectorAll('button').forEach(b=>b.disabled=false);
+        }
+      };
+      actions.append(button);
+    }
+  }
+  let opened = 0;
+  async function openTicket(id) {
+    const version = ++opened;
+    byId('ticketMeta').textContent = '№'+id;
+    byId('sheetTitle').textContent = 'Загрузка…';
+    byId('ticketBody').replaceChildren();
+    byId('ticketActions').replaceChildren();
+    info.textContent = '';
+    sheet.showModal();
+    sheet.scrollTop = 0;
+    try {
+      const data = await api('incidents/'+id);
+      if (opened===version && sheet.open) displayTicket(data);
+    } catch (e) { if (opened===version) byId('sheetTitle').textContent = e.message; }
+  }
+
+  setupAdmin();
+  return { renderQueue, toQueue, adminCard };
+}
+
+function card(row) {
+  const item = document.createElement('details');
+  item.innerHTML = '<summary><span></span><em></em></summary><p></p>';
+  const span = item.querySelector('span');
+  span.textContent = row.title;
+  const number = document.createElement('small');
+  number.textContent = '№'+row.id+' · '+new Date(row.created).toLocaleDateString('ru');
+  span.append(number);
+  const badge = item.querySelector('em');
+  badge.textContent = labels[row.status] || row.status;
+  badge.classList.toggle('done', closed(row));
+  item.ontoggle = async () => {
+    if (!item.open) return;
+    const desc = item.querySelector('p');
+    try {
+      const data = await api('incidents/'+row.id);
+      desc.textContent = data.service_name+' · '+data.decision.priority+' — '+data.description;
+    } catch (e) { desc.textContent = e.message; }
+  };
+  return item;
+}
+function refresh() {
+  const days = periods[1].getAttribute('aria-pressed') === 'true' ? 30 : 7;
+  const now = Date.now();
+  const list = rows.filter(r=>now-Date.parse(r.created)<days*86400000);
+  const total = list.length, done = list.filter(closed).length;
+  const percent = total ? Math.round(done/total*100) : 0;
+  dashboard.querySelectorAll('strong').forEach((el,i) =>
+    el.textContent = [total,percent+'%',list.filter(r=>r.status==='NEW').length,list.filter(r=>r.status==='IN_PROGRESS').length][i]);
+  dashboard.querySelector('small').textContent = 'За '+days+' дней';
+  dashboard.querySelector('.dial small').textContent = done+' из '+total;
+  dashboard.querySelector('#progress').style.strokeDasharray = percent+' 100';
+  const bars = Array(7).fill(0), trend = Array(7).fill(0);
+  for (const r of list) {
+    const i = Math.min(6, Math.floor(7*(1-(now-Date.parse(r.created))/(days*86400000))));
+    trend[i]++;
+    if (r.status==='IN_PROGRESS') bars[i]++;
+  }
+  dashboard.querySelector('.bars').innerHTML = bars.map(n=>'<i style="height:'+45*n/Math.max(1,...bars)+'px"></i>').join('');
+  const line = trend.map((v,i)=>(i?'L':'M')+i*25+' '+(51-45*v/Math.max(1,...trend))).join('');
+  const paths = dashboard.querySelectorAll('.graph path');
+  paths[0].setAttribute('d',line+'V56H0Z');
+  paths[1].setAttribute('d',line);
+}
+periods.forEach(button => button.onclick = () => {
+  periods.forEach(item => item.setAttribute('aria-pressed', item === button));
+  refresh();
+});
+async function reload() {
+  const version = ++fetchNumber;
+  try {
+    const data = await api('incidents');
+    if (version!==fetchNumber) return;
+    if (JSON.stringify(data) === JSON.stringify(rows) && tickets.childNodes.length) return;
+    rows = data;
+    if (admin) {
+      admin.renderQueue();
+      recent.replaceChildren(...rows.slice(0,2).map(admin.adminCard));
+      if (!rows.length) recent.textContent = 'Заявок пока нет.';
+      refresh();
+      return;
+    }
+    tickets.replaceChildren(...rows.map(card));
+    recent.replaceChildren(...rows.slice(0,2).map(card));
+    if (!rows.length) tickets.textContent = recent.textContent = 'Заявок пока нет. Нажмите «+», чтобы создать первую.';
+    refresh();
+  } catch (e) { footer.textContent = e.message; }
+}
+async function init() {
+  try {
+    const me = await api('me');
+    profile.querySelector('h2').textContent = me.name;
+    footer.textContent = me.demo ? 'Локальная демонстрация' : '';
+    if (me.admin === true) admin = await loadAdminPanel();
+    await reload();
+    setInterval(()=>{if(!document.hidden) reload()},15000);
+  } catch (e) { footer.textContent = tickets.textContent = e.message; }
+}
+const request = forms[0];
+const pages = request.querySelectorAll('.page');
+function step(second) {
+  pages[0].hidden = second;
+  pages[1].hidden = !second;
+  request.classList.toggle('second', second);
+  request.querySelector('small').textContent = second ? 'Шаг 2 из 2' : 'Шаг 1 из 2';
+  window.scrollTo(0,0);
+}
+for (const select of request.querySelectorAll('select')) {
+  const group = document.createElement('fieldset');
+  const legend = document.createElement('legend');
+  legend.textContent = select.parentElement.firstChild.textContent;
+  group.append(legend);
+  select.parentElement.replaceWith(group);
+  select.hidden = true;
+  group.append(select);
+  for (const option of select.options) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.textContent = option.text;
+    chip.onclick = () => {
+      select.value = option.value;
+      syncChoices();
+    };
+    group.append(chip);
+  }
+}
+function syncChoices() {
+  for (const chip of request.querySelectorAll('fieldset button')) {
+    chip.setAttribute('aria-pressed', chip.textContent === chip.parentElement.querySelector('select').value);
+  }
+}
+function advance() {
+  for (const field of request.querySelectorAll('[required]')) {
+    field.value = field.value.trim();
+    field.setCustomValidity(field.value.length < field.minLength ? 'Минимум символов — ' + field.minLength : '');
+    field.oninput = () => field.setCustomValidity('');
+    if (!field.reportValidity()) return;
+  }
+  syncChoices();
+  step(true);
+}
+document.querySelector('#next').onclick = advance;
+document.querySelector('#prev').onclick = () => step(false);
+const helpTab = document.querySelector('#helpLink');
+helpTab.onclick = () => show(4);
+let previous = 0;
+document.querySelector('#create').onclick = () => show(active === 3 ? previous : 3);
+let active = -1;
+const view = new URLSearchParams(location.search).get('view');
+show(view === 'help' ? 4 : view === 'profile' ? 2 : view === 'new' ? 3 : 0);
+function show(index) {
+  const direction = active < 0 || index === 3 || active === 3 ? 0 : Math.sign(index - active);
+  document.documentElement.style.setProperty("--slide", (direction * 21) + "px");
+  if (index === 3 && active >= 0 && active !== 3) previous = active;
+  document.querySelector('#create').setAttribute('aria-label', index === 3 ? 'Закрыть форму' : 'Новая заявка');
+  helpTab.setAttribute('aria-pressed', index === 4);
+  helpPage.hidden = index !== 4;
+  active = index;
+  preview.hidden = true;
+  [dashboard, forms[1], profile, forms[0]].forEach((form,i) => {
+    form.hidden = i !== index;
+    tabs[i]?.setAttribute('aria-pressed', i === index);
+  });
+  window.scrollTo(0,0);
+}
+tabs.forEach((tab,i) => tab.onclick = () => show(i));
+back.onclick = () => show(active);
+forms.forEach(form => form.onsubmit = async event => {
+  event.preventDefault();
+  if (form === request && !pages[0].hidden) return advance();
+  const data = Object.fromEntries(new FormData(form));
+  for (const field of form.querySelectorAll('[required]')) {
+    if (field.value.trim().length < field.minLength) {
+      field.value = field.value.trim();
+      field.reportValidity();
+      return;
+    }
+  }
+  if (form !== request && admin) return admin.renderQueue();
+  if (form !== request) {
+    try {
+      const row = await api('incidents/'+data.ticket);
+      alert('№'+row.id+' · '+row.title+' — '+labels[row.status]+' · '+row.decision.priority);
+    } catch (e) { alert(e.message); }
+    return;
+  }
+  const fields = request.elements;
+  const next = {
+    title:data.titleText.trim(), description:data.details.trim(), service_name:data.service.trim() || 'Неизвестен',
+    category:['Other','Network','Server','Database','Application','Hardware','Access','Other'][fields.category.selectedIndex],
+    affected_scope:['unknown','single_user','several_users','team','whole_service'][fields.scope.selectedIndex],
+    service_status:['unknown','operational','degraded','unavailable','intermittent'][fields.state.selectedIndex]
+  };
+  if (JSON.stringify(next)!==JSON.stringify(pending)) requestId=crypto.randomUUID();
+  pending=next;
+  draft.value = [next.title, 'Сервис: '+next.service_name, 'Категория: '+data.category,
+    'Затронуло: '+data.scope, 'Состояние: '+data.state, next.description].join('\n');
+  hint.textContent = initialHint;
+  form.hidden = true;
+  preview.hidden = false;
+  window.scrollTo(0,0);
+});
+copy.onclick = async () => {
+  copy.disabled = back.disabled = true;
+  hint.textContent = 'Отправляем…';
+  try {
+    const row = await api('incidents', pending);
+    request.reset();
+    pending = null;
+    step(false);
+    if (admin) admin.toQueue(''); else show(1);
+    request.elements.titleText.setCustomValidity('');
+    forms[1].elements.ticket.value = row.id;
+    await reload();
+    alert('Заявка №'+row.id+' · '+labels[row.status]+' · '+row.decision.priority);
+  } catch (e) { hint.textContent = e.message; }
+  finally { copy.disabled = back.disabled = false; }
+};
+init();
+tg?.ready();
+tg?.expand();
+</script>
+</html>

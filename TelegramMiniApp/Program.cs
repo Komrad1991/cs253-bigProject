@@ -74,7 +74,8 @@ if (demo && (await repo.ListAsync(new IncidentFilters(Limit: 1))).Count == 0)
 app.Use(async (ctx, next) =>
 {
     ctx.Response.Headers.CacheControl = "no-store";
-    if (ctx.Request.Path.StartsWithSegments("/api"))
+    var desk = ctx.Request.Path.StartsWithSegments("/desk");
+    if (desk || ctx.Request.Path.StartsWithSegments("/api"))
     {
         var uid = ctx.Request.Headers["X-Demo"].ToString();
         var user = demo ? uid switch
@@ -83,14 +84,34 @@ app.Use(async (ctx, next) =>
             "3" => new TelegramUser(3, "Олег Зорин", false, true),
             _ => new TelegramUser(1, "Алексей Морозов", false, true)
         } : TelegramUser.Verify(ctx.Request.Headers["X-Telegram"].ToString(), token, admins);
-        if (user == null) { await Error(401, "Откройте приложение через Telegram").ExecuteAsync(ctx); return; }
+        if (user == null)
+        {
+            // Telegram supplies initData in the fragment, invisible to the first HTTP request.
+            if (desk && !ctx.Request.Headers.ContainsKey("X-Telegram"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                ctx.Response.ContentType = "text/html; charset=utf-8";
+                await ctx.Response.SendFileAsync(Path.Combine(root, "miniapp/desk-login.html"));
+                return;
+            }
+            await Error(401, "Откройте приложение через Telegram").ExecuteAsync(ctx);
+            return;
+        }
+        if ((desk || ctx.Request.Path.StartsWithSegments("/api/admin")) && !user.Admin)
+        {
+            await Error(403, "Доступ только для администраторов").ExecuteAsync(ctx);
+            return;
+        }
         ctx.Items["user"] = user;
     }
     try { await next(); }
     catch (IntegrationException) { await Error(400, "Проверьте данные заявки, допустимый статус и доступность CLIPS.").ExecuteAsync(ctx); }
     catch (ArgumentException) { await Error(400, "Некорректные данные").ExecuteAsync(ctx); }
 });
-app.MapGet("/", () => Results.File(Path.Combine(root, "frontend/dist/index.html"), "text/html; charset=utf-8"));
+app.MapGet("/", () => Results.File(Path.Combine(root, "miniapp/index.html"), "text/html; charset=utf-8"));
+app.MapGet("/style.css", () => Results.File(Path.Combine(root, "miniapp/style.css"), "text/css; charset=utf-8"));
+app.MapGet("/desk", () => Results.File(Path.Combine(root, "frontend/dist/index.html"), "text/html; charset=utf-8"));
+app.MapGet("/api/admin/panel", () => Results.File(Path.Combine(root, "miniapp/admin.html"), "text/html; charset=utf-8"));
 app.MapGet("/api/me", (HttpContext ctx) => Identity(ctx));
 
 object View(Incident i, bool linked, IReadOnlyList<IncidentHistoryEntry>? history = null) => new

@@ -54,6 +54,9 @@ public sealed class TelegramTools(TelegramService telegram, ToolRunner runner)
         int poll_timeout_seconds = 0,
         CancellationToken cancellationToken = default)
     {
+        if (Environment.GetEnvironmentVariable("IT_SUPPORT_ONESHOT") == "1")
+            throw new ModelContextProtocol.McpException("Входящие сообщения уже получает основной процесс.");
+
         return runner.RunAsync(
             async ct => JsonOutput.Serialize(await telegram.GetUpdatesAsync(offset, limit, poll_timeout_seconds, ct)),
             cancellationToken);

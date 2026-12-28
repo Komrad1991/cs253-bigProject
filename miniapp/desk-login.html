@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пульс · Доступ</title>
+<link rel="stylesheet" href="/style.css">
+<main>
+  <h2 id="message">Откройте приложение через Telegram</h2>
+  <a id="home" href="/">На главную</a>
+</main>
+<script>
+(async () => {
+  const data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData');
+  if (!data) return;
+  document.getElementById('home').hash = location.hash;
+  const message = document.getElementById('message');
+  message.textContent = 'Проверяем доступ…';
+  try {
+    const response = await fetch('/desk', {headers: {'X-Telegram': data}, redirect: 'error'});
+    if (!response.ok) {
+      message.textContent = response.status === 403
+        ? 'Доступ только для администраторов'
+        : 'Откройте приложение заново через Telegram';
+      return;
+    }
+    // Only the authenticated same-origin HTML response contains the desk application.
+    const html = await response.text();
+    document.open();
+    document.write(html);
+    document.close();
+  } catch {
+    message.textContent = 'Не удалось проверить доступ. Попробуйте ещё раз.';
+  }
+})();
+</script>
+</html>

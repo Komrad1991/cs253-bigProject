@@ -4,9 +4,20 @@ using MimeKit;
 
 namespace TelegramMailMcp.Configuration;
 
-public sealed record TelegramConfig(string? BotToken, Uri ApiBaseUrl, int TimeoutSeconds, string? ResolveIp = null)
+public sealed record TelegramConfig(string? BotToken, Uri ApiBaseUrl, int TimeoutSeconds, string? ResolveIp = null, string AllowedUsers = "")
 {
     public bool IsConfigured => !string.IsNullOrEmpty(BotToken);
+    public string? SettingsFile { get; init; }
+
+    public Uri? CurrentMiniAppUrl()
+    {
+        // The launcher replaces .env when the HTTPS tunnel reconnects.
+        var url = Environment.GetEnvironmentVariable("TELEGRAM_MINI_APP_URL");
+        if (string.IsNullOrWhiteSpace(url) && SettingsFile is not null)
+            url = EnvFile.Load(SettingsFile).GetValueOrDefault("TELEGRAM_MINI_APP_URL");
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 ? uri : null;
+    }
 }
 
 public sealed record MailConfig(
@@ -137,7 +148,11 @@ public sealed record ServerConfig(
             return fileValues.TryGetValue(name, out var fromFile) ? fromFile : null;
         }
 
-        return Create(GetValue, pathBase);
+        var config = Create(GetValue, pathBase);
+        return configuredPath is null ? config : config with
+        {
+            Telegram = config.Telegram with { SettingsFile = Path.GetFullPath(configuredPath) }
+        };
     }
 
     public static ServerConfig Create(Func<string, string?> getValue, string? baseDirectory = null)
@@ -291,7 +306,8 @@ public sealed record ServerConfig(
         var timeZone = ParseTimeZone("AUTOMATION_TIMEZONE");
 
         return new ServerConfig(
-            new TelegramConfig(token.Length == 0 ? null : token, apiBase, telegramTimeout, resolveIp.Length == 0 ? null : resolveIp),
+            new TelegramConfig(token.Length == 0 ? null : token, apiBase, telegramTimeout, resolveIp.Length == 0 ? null : resolveIp,
+                Text("TELEGRAM_ALLOWED_USERS")),
             new MailConfig(username, password, from, smtpHost, smtpPort, smtpSecurity, imapHost, imapPort, imapSecurity, mailTimeout),
             new IncidentConfig(databasePath, dedupHours, criticalServices),
             new ClipsConfig(pythonPath, workerScript, rulesDirectory, clipsTimeout),

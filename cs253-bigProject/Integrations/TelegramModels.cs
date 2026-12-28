@@ -26,7 +26,11 @@ public sealed record TelegramIncomingMessage(
     string? FromUsername,
     string? FromName,
     DateTimeOffset Date,
-    string Text);
+    string Text)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanReply { get; init; }
+}
 
 public sealed record TelegramUpdatesResult(
     int UpdateCount,

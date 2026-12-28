@@ -1,0 +1,33 @@
+<div id="adminBar" hidden><button type="button" id="adminOpen">Администратор <span>↗</span></button></div>
+<div id="workload" hidden>
+  <div class="row"><h2>Очередь поддержки</h2><button id="allOpen">Открыть ›</button></div>
+  <div class="counts">
+    <button data-filter="NEW"><b>0</b>Новые</button>
+    <button data-filter="IN_PROGRESS"><b>0</b>В работе</button>
+    <button data-filter="urgent"><b>0</b>Срочные</button>
+  </div>
+</div>
+<div id="adminFilters" hidden>
+  <input id="findTicket" type="search" placeholder="Номер, тема или сервис" aria-label="Поиск заявок">
+  <div class="picks">
+    <select id="queueState" aria-label="Статус">
+      <option value="open">Открытые</option><option value="">Все статусы</option>
+      <option value="NEW">Новые</option><option value="IN_PROGRESS">В работе</option>
+      <option value="RESOLVED">Решённые</option><option value="CLOSED">Закрытые</option>
+    </select>
+    <select id="queuePriority" aria-label="Приоритет">
+      <option value="">Все приоритеты</option><option value="urgent">Срочные</option>
+      <option value="CRITICAL">Критический</option><option value="HIGH">Высокий</option>
+      <option value="MEDIUM">Средний</option><option value="LOW">Низкий</option>
+      <option value="NEEDS_TRIAGE">Уточнить</option>
+    </select>
+  </div>
+  <div class="row"><small id="found" aria-live="polite"></small><button type="button" id="clearQueue">Сбросить</button></div>
+</div>
+<dialog id="ticketSheet" aria-labelledby="sheetTitle">
+  <div class="sheetTop"><small id="ticketMeta"></small><button id="closeSheet" aria-label="Назад к очереди">×</button></div>
+  <h2 id="sheetTitle">Заявка</h2>
+  <div id="ticketBody"></div>
+  <div id="ticketActions"></div>
+  <p id="ticketInfo" role="status"></p>
+</dialog>

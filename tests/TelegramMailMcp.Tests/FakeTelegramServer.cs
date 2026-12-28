@@ -96,6 +96,10 @@ public sealed class FakeTelegramServer : IAsyncDisposable
                     await current.HandleGetUpdatesAsync(context, payload);
                     break;
 
+                case "setChatMenuButton":
+                    await WriteRawAsync(context, """{"ok":true,"result":true}""");
+                    break;
+
                 case "sendMessage":
                     await current.HandleSendMessageAsync(context, payload);
                     break;

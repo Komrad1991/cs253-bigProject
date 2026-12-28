@@ -8,15 +8,16 @@
 #   3. запускает тесты CLIPS (Python) и .NET (xUnit);
 #   4. публикует MCP-сервер в dist/ItSupportMcp;
 #   5. запускает приложение:
-#        hermes (по умолчанию) — настраивает MCP в Hermes, проверяет
-#            подключение и запускает Telegram-шлюз `hermes gateway run`;
+#        polling (по умолчанию) — настраивает MCP в Hermes, проверяет
+#            подключение и запускает бота и Telegram Mini App;
 #        mcp — запускает опубликованный MCP-сервер по stdio как отдельный
 #            процесс (stdout занят JSON-RPC).
 #
 # При ошибке сборки или тестов запуск не выполняется.
 #
 # Использование:
-#   ./start.sh                          # сборка, тесты, публикация, Hermes Gateway
+#   ./start.sh                          # сборка, тесты, публикация, бот и Mini App
+#   ./start.sh --mode hermes            # прежний Hermes Gateway
 #   ./start.sh --mode mcp               # запуск только MCP-сервера по stdio
 #   ./start.sh --skip-launch            # только сборка, тесты и публикация (CI)
 #   ./start.sh --skip-tests             # быстрый перезапуск без тестов
@@ -34,7 +35,7 @@ set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
-MODE="hermes"
+MODE="polling"
 SKIP_TESTS=0
 SKIP_HERMES_SETUP=0
 SKIP_LAUNCH=0
@@ -57,8 +58,9 @@ usage() {
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --mode)
-            MODE="${2:-}"
-            shift 2 || true
+            [[ $# -ge 2 ]] || { echo 'Укажите режим после --mode.' >&2; exit 2; }
+            MODE="$2"
+            shift 2
             ;;
         --mode=*)
             MODE="${1#*=}"
@@ -88,8 +90,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ "$MODE" != "hermes" && "$MODE" != "mcp" ]]; then
-    echo "ОШИБКА: --mode принимает значения hermes или mcp (получено: '$MODE')." >&2
+if [[ "$MODE" != "polling" && "$MODE" != "hermes" && "$MODE" != "mcp" ]]; then
+    echo "ОШИБКА: --mode принимает значения polling, hermes или mcp (получено: '$MODE')." >&2
     exit 2
 fi
 
@@ -213,7 +215,6 @@ ensure_clips_environment() {
                 created=1
                 break
             fi
-            rm -rf "$VENV_DIR"
         done
 
         if [[ "$created" -ne 1 ]]; then
@@ -251,12 +252,12 @@ run_python_tests() {
 
 ensure_env_file() {
     if [[ ! -f "$ENV_FILE" ]]; then
-        cp "$ENV_EXAMPLE" "$ENV_FILE"
+        (umask 077; cp "$ENV_EXAMPLE" "$ENV_FILE")
         warn 'Файл .env отсутствовал и создан из .env.example. Заполните TELEGRAM_BOT_TOKEN, SUPPORT_TELEGRAM_CHAT_ID и остальные настройки.'
     fi
 }
 
-start_hermes_gateway() {
+start_telegram_assistant() {
     local hermes
     hermes="$(command -v hermes || true)"
     if [[ -z "$hermes" ]]; then
@@ -264,32 +265,40 @@ start_hermes_gateway() {
     fi
 
     local token
-    token="$(dotenv_get "$ENV_FILE" TELEGRAM_BOT_TOKEN)"
+    token="${TELEGRAM_BOT_TOKEN:-$(dotenv_get "$ENV_FILE" TELEGRAM_BOT_TOKEN)}"
     if is_placeholder_token "$token"; then
         die 'В .env не задан настоящий TELEGRAM_BOT_TOKEN. Заполните .env (токен от @BotFather) и повторите запуск. Для запуска без Telegram используйте --mode mcp.'
     fi
 
     if [[ "$SKIP_HERMES_SETUP" -eq 0 ]]; then
         step 'Настройка подключения Hermes к MCP-серверу'
-        run "$VENV_PYTHON" "$REPO_ROOT/scripts/setup_hermes.py"
+        local setup_args=("$REPO_ROOT/scripts/setup_hermes.py")
+        if [[ "$MODE" == "polling" ]]; then setup_args+=(--skip-telegram-env); fi
+        run "$VENV_PYTHON" "${setup_args[@]}"
     else
         warn 'Настройка Hermes пропущена (--skip-hermes-setup); используется существующая конфигурация.'
     fi
 
     step 'Проверка: Hermes видит MCP-сервер'
-    run "$hermes" mcp test it_support
+    AUTOMATION_ENABLED=false run "$hermes" mcp test it_support
 
     step 'Проверка готовности Hermes'
     local status_text
     status_text="$("$hermes" status 2>&1 || true)"
     if [[ "$status_text" == *"Providers: none connected"* || "$status_text" == *"Model: (not set)"* ]]; then
-        warn 'В Hermes не подключён LLM-провайдер или не выбрана модель. Шлюз запустится, но бот не сможет отвечать, пока вы не выполните "hermes model" в другом терминале и не перезапустите start.sh.'
+        warn 'В Hermes не подключён LLM-провайдер или не выбрана модель. Бот не сможет отвечать, пока вы не выполните "hermes model" в другом терминале и не перезапустите start.sh.'
     fi
 
     local support_chat
     support_chat="$(dotenv_get "$ENV_FILE" SUPPORT_TELEGRAM_CHAT_ID)"
     if [[ -z "$support_chat" ]]; then
         warn 'SUPPORT_TELEGRAM_CHAT_ID не задан в .env: уведомления ответственным и ежедневный отчёт отправляться не будут.'
+    fi
+
+    if [[ "$MODE" == "polling" ]]; then
+        echo 'Запуск бота и мини-приложения «Заявки». Ctrl+C — остановить.'
+        export HERMES_EXE="$hermes"
+        exec "$VENV_PYTHON" -X utf8 "$REPO_ROOT/scripts/pulse_start.py"
     fi
 
     HERMES_ENV_PATH="$("$hermes" config env-path 2>/dev/null | tr -d '\r' | tr -d '\n' || true)"
@@ -329,6 +338,16 @@ if [[ ! -f "$SLNX" ]]; then
     die "Не найдено решение: $SLNX"
 fi
 
+if [[ "$MODE" == "polling" ]]; then
+    command -v npm >/dev/null || die 'Установите Node.js 22.12+ и npm для сборки Telegram Mini App.'
+    node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)' ||
+        die 'Для сборки Telegram Mini App нужен Node.js 22.12 или новее.'
+    if [[ "$SKIP_LAUNCH" == 0 ]]; then
+        command -v ssh >/dev/null && command -v ssh-keygen >/dev/null ||
+            die 'Установите openssh-client для HTTPS-туннеля.'
+    fi
+fi
+
 resolve_venv_dir
 ensure_clips_environment
 printf '  %sPython CLIPS: %s%s\n' "$C_GRAY" "$VENV_PYTHON" "$C_RESET"
@@ -351,9 +370,24 @@ else
     run dotnet test "$SLNX" -c Release --no-build -v minimal
 fi
 
+if [[ "$MODE" == "polling" ]]; then
+    step 'Сборка интерфейса и сервера Telegram Mini App'
+    (
+        cd "$REPO_ROOT/frontend"
+        if [[ ! -x node_modules/.bin/vite || ! -x node_modules/.bin/tsc ||
+              package-lock.json -nt node_modules/.package-lock.json ||
+              -f node_modules/.bin/vite.cmd ]]; then
+            run npm ci --no-audit --no-fund
+        fi
+        run npm run typecheck
+        run npm run build
+    )
+    run dotnet build "$REPO_ROOT/TelegramMiniApp/TelegramMiniApp.csproj" -c Release -v minimal
+fi
+
 step 'Публикация MCP-сервера'
 run dotnet publish "$PROJECT" -c Release --no-build -o "$PUBLISH_DIR" -v minimal
-if [[ ! -x "$PUBLISHED_EXE" && ! -f "$PUBLISHED_EXE" ]]; then
+if [[ ! -x "$PUBLISHED_EXE" ]]; then
     die "После публикации не найден исполняемый файл: $PUBLISHED_EXE"
 fi
 printf '  %sОпубликовано: %s%s\n' "$C_GRAY" "$PUBLISHED_EXE" "$C_RESET"
@@ -371,4 +405,4 @@ if [[ "$MODE" == "mcp" ]]; then
 fi
 
 printf '\n%sГОТОВО: сборка, тесты и публикация успешно выполнены.%s\n' "$C_GREEN" "$C_RESET"
-start_hermes_gateway
+start_telegram_assistant

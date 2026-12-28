@@ -15,13 +15,66 @@
 - [hermes/system_prompt.ru.md](hermes/system_prompt.ru.md) — системный промпт агента;
 - [docs/REPORT.md](docs/REPORT.md) также содержит результаты проверки окружения.
 
+## Основной запуск
+
+На Windows откройте **[start.cmd](start.cmd)**, на Linux выполните **`./start.sh`**. Скрипт собирает
+бота и мини-приложение «Заявки», проверяет Hermes и запускает локальную модель в LM Studio
+для профиля «Пульс». Затем запускает опрос Telegram и веб-сервер на 127.0.0.1:8766,
+открывает HTTPS-туннель через tunnelhunt.ru и обновляет кнопку «Заявки» в Telegram.
+Когда в окне появится «Готово. Откройте „Заявки“ в чате бота», можно пользоваться ботом.
+Оставьте окно открытым. Для остановки нажмите Ctrl+C.
+
+Настройки хранятся в корневом `.env`. Нужны `TELEGRAM_BOT_TOKEN` и `TELEGRAM_ALLOWED_USERS`
+(числовые ID отправителей через запятую). В `TELEGRAM_ADMIN_IDS` указываются дежурные
+мини-приложения. Адрес `TELEGRAM_MINI_APP_URL` обновляется автоматически.
+Перед запуском остановите прежний Telegram Gateway, если он ещё работает на том же токене.
+
+### Если кнопка открывает старый туннель
+
+Отправьте боту в личном чате `/app` или `/start`. Бот возьмёт текущий адрес из
+`TELEGRAM_MINI_APP_URL`, пришлёт кнопку «Открыть заявки» и сбросит индивидуальную
+настройку меню этого чата до общей. После очередной смены адреса запросите новую кнопку.
+Также поддерживается ссылка `https://t.me/USERNAME?start=miniapp`, где USERNAME — имя бота.
+Эти команды доступны без доступа к Hermes и не меняют роль в приложении.
+
+### Доступ администратора
+
+В рабочем приложении сервер сверяет ID из подписанных данных Telegram со списком
+`TELEGRAM_ADMIN_IDS` в корневом `.env`. Пример для двух дежурных — `TELEGRAM_ADMIN_IDS=123456789,987654321`.
+После изменения списка перезапустите приложение. Пустой список закрывает панель для всех.
+`TELEGRAM_ALLOWED_USERS` разрешает переписку с ботом и сам по себе административных прав не даёт.
+
+Только администраторы видят кнопку «Администратор», открывают `/desk`, получают общую
+очередь и меняют статусы. Обычный пользователь сохраняет доступ к созданию и просмотру
+своих заявок. Переключение ролей через `?demo=2` работает только в отдельном локальном
+демо с тестовой базой на порту 8765.
+
+### Как обрабатываются сообщения
+
+В режиме `polling` сервер TelegramMailMcp получает по одному обновлению, проверяет ID отправителя
+и передаёт новый текст или подпись в отдельный процесс `hermes chat --oneshot --quiet -q`.
+Каждый запрос независим, история предыдущих сообщений в запрос не добавляется.
+Сервер отправляет ответ в исходный чат через `sendMessage` и сохраняет следующий `offset`
+в таблице `Meta` SQLite. Правки, посты каналов, боты и сообщения без текста пропускаются.
+Для разрешённого отправителя в группе ответ виден всей группе.
+Если Hermes недоступен или не ответил за три минуты, пользователь получает сообщение об ошибке.
+Сбой доставки вызывает до трёх попыток отправки без повторного вызова модели, после чего
+сервер пишет ошибку в журнал и переходит к следующему обновлению.
+
+Режимы `hermes` и `mcp` оставлены для совместимости и диагностики.
+Для отдельного stdio-сервера используйте режим `mcp`. Сам исполняемый файл без флага
+`--poll-telegram` работает по stdio, поэтому вызов инструментов из Hermes не запускает второй опрос.
+
 ## Архитектура
 
 ```text
 Telegram (пользователь)
    │  входящее сообщение (long polling)
    ▼
-Hermes Agent v1.0.8  ──►  LLM, подключённая через Hermes (провайдер задаётся в Hermes)
+TelegramMailMcp (getUpdates → запрос к Hermes → sendMessage)
+   │  hermes chat --oneshot --quiet -q "<текст>"
+   ▼
+Hermes Agent  ──►  LLM, подключённая через Hermes (провайдер задаётся в Hermes)
    │  понимает текст, извлекает факты, выбирает MCP-инструмент
    │  MCP over stdio (JSON-RPC)
    ▼
@@ -32,7 +85,6 @@ TelegramMailMcp (C#, .NET 10) — собственный MCP-сервер
 
 Автоматизация (BackgroundService внутри MCP-сервера):
    периодически ищет неотправленные уведомления и отправляет дневной отчёт.
-   Входящие обновления Telegram MCP-сервер НЕ читает — getUpdates остаётся только у Hermes.
 ```
 
 Ответственность разделена так:
@@ -40,7 +92,7 @@ TelegramMailMcp (C#, .NET 10) — собственный MCP-сервер
 | Компонент | Отвечает за |
 |---|---|
 | Telegram | доставка сообщений пользователя и ответов помощника; получение уведомлений ответственными |
-| Hermes Agent | приём и отправка Telegram-сообщений, контекст диалога, обращение к LLM, вызов MCP-инструментов |
+| Hermes Agent | обработка отдельного запроса, обращение к LLM, вызов MCP-инструментов |
 | LLM | понимание свободного текста, извлечение фактов, уточняющие вопросы, понятный ответ пользователю |
 | MCP-сервер C# | схемы и описания инструментов, проверка параметров, оркестрация CLIPS, SQLite и Telegram API |
 | CLIPS (`ClipsEngine`) | классификация инцидента правилами `.clp`, приоритет, уведомления, уточнение, автоматическая обработка, участие администратора, объяснения |
@@ -57,11 +109,11 @@ TelegramMailMcp (C#, .NET 10) — собственный MCP-сервер
 | [ClipsEngine/clips_worker.py](ClipsEngine/clips_worker.py) | Python-воркер CLIPS (JSON Lines over stdio) |
 | [ClipsEngine/rules](ClipsEngine/rules) | Экспертные правила: `templates.clp`, `priorities.clp`, `actions.clp` |
 | [ClipsEngine/tests/test_clips_worker.py](ClipsEngine/tests/test_clips_worker.py) | 14 тестов CLIPS-воркера |
-| [tests/TelegramMailMcp.Tests](tests/TelegramMailMcp.Tests) | 56 xUnit-тестов: 43 прежних + 13 новых (инциденты, статусы, уведомления, отчёты, автоматизация) |
+| [tests/TelegramMailMcp.Tests](tests/TelegramMailMcp.Tests) | 60 xUnit-тестов (инциденты, статусы, уведомления, отчёты, автоматизация) |
 | [hermes](hermes) | Системный промпт, фрагмент конфигурации Hermes, шаблон `.env` для Hermes |
 | [scripts/setup_hermes.py](scripts/setup_hermes.py) | Идемпотентная настройка Hermes Agent: MCP-сервер, промпт, Telegram, перенос токена без вывода в консоль |
 | [scripts/mcp_smoke.py](scripts/mcp_smoke.py) | Сквозная проверка опубликованного exe по протоколу MCP (50 проверок) |
-| [start.sh](start.sh) | Linux/macOS: сборка, тесты, публикация и запуск (аналог `start.ps1`) |
+| [start.sh](start.sh) | Linux/macOS: сборка, тесты и запуск бота с мини-приложением |
 | [scripts/check_linux.sh](scripts/check_linux.sh) | Диагностика окружения Linux/macOS: .NET, Python, clipspy, CLIPS-воркер, Hermes |
 | [tools/MockIntegrations](tools/MockIntegrations) | Локальный HTTP-двойник Telegram Bot API + SMTP/IMAP для тестов без реальных сервисов |
 | [tools/fake_llm.py](tools/fake_llm.py) | Детерминированный OpenAI-совместимый двойник LLM для интеграционного теста Hermes; не является моделью и не входит в продакшн-цепочку |
@@ -201,10 +253,10 @@ DSH-плагином, который держит exe открытым.
 ### 4. Подключение к Hermes Agent
 
 ```powershell
-python .\scripts\setup_hermes.py
+python .\scripts\setup_hermes.py --skip-telegram-env
 hermes model                    # подключите провайдера и выберите модель
 hermes mcp test it_support      # должно быть: Connected, Tools discovered: 17
-hermes gateway run              # запускает Telegram long polling
+.\start.cmd -SkipHermesSetup    # запускает бота и мини-приложение
 ```
 
 Скрипт `setup_hermes.py`:
@@ -212,7 +264,7 @@ hermes gateway run              # запускает Telegram long polling
 1. делает резервную копию `%LOCALAPPDATA%\hermes\config.yaml`;
 2. идемпотентно записывает блок между маркерами `# >>> IT Support Assistant` и `# <<< IT Support Assistant`:
    `mcp_servers.it_support`, `tools.tool_search.enabled: off`, `agent.system_prompt`, `platforms.telegram.enabled`;
-3. записывает `TELEGRAM_BOT_TOKEN` в `%LOCALAPPDATA%\hermes\.env` (значение не печатается);
+3. без флага `--skip-telegram-env` записывает `TELEGRAM_BOT_TOKEN` в `%LOCALAPPDATA%\hermes\.env` (значение не печатается);
 4. не сохраняет ключи LLM-провайдера — их добавляет `hermes model`.
 
 Если в вашем `config.yaml` уже есть собственные секции `mcp_servers`, `agent`, `platforms` или `tools`
@@ -242,13 +294,13 @@ platforms:
   это видно в `%LOCALAPPDATA%\hermes\logs\agent.log` и в выводе `hermes mcp test it_support`;
 - по умолчанию MCP-инструменты скрыты за мостом `tool_search`/`tool_call`; `tools.tool_search.enabled: off`
   делает их видимыми модели напрямую (проверено фактическим запросом к Hermes);
-- токен Telegram для Hermes читается из `%LOCALAPPDATA%\hermes\.env` (`TELEGRAM_BOT_TOKEN`),
+- в прежнем режиме шлюза токен Telegram для Hermes читается из `%LOCALAPPDATA%\hermes\.env` (`TELEGRAM_BOT_TOKEN`),
   список допущенных пользователей — `TELEGRAM_ALLOWED_USERS`, домашний канал — `TELEGRAM_HOME_CHANNEL`;
 - Hermes сам запускает MCP-сервер по stdio; системный промпт агента находится в `agent.system_prompt`
   и совпадает с [hermes/system_prompt.ru.md](hermes/system_prompt.ru.md). Промпт запрещает модели
   назначать приоритет, придумывать факты и сообщать об успехе до подтверждения MCP.
 
-После запуска шлюза напишите боту в Telegram произвольное сообщение о проблеме, например:
+После запуска опроса напишите боту в Telegram произвольное сообщение о проблеме, например:
 «У нас перестал работать сервер, никто из команды не может подключиться». Hermes передаст текст
 модели, та вызовет `mcp__it_support__create_incident`, MCP-сервер получит решение CLIPS, сохранит
 инцидент, отправит уведомление (если разрешено) и вернёт результат Hermes для ответа пользователю.
@@ -282,51 +334,56 @@ platforms:
 
 ## Запуск на Linux и macOS
 
-Серверная часть (.NET 10 + `Microsoft.Data.Sqlite` + MCP stdio), Python-воркер CLIPS и
-SQLite работают на Linux без изменений кода: в проекте нет Windows-only API, а
-платформенные различия (путь к интерпретатору в `.venv`, имя исполняемого файла,
-каталог конфигурации Hermes) учитываются автоматически.
+Одна команда запускает опрос Telegram, Hermes для обработки сообщений, Mini App и
+SSH-туннель. Для новой установки используйте отдельную папку без окружений, бинарных
+файлов и ключей с другой машины. Остановите экземпляр на Windows перед запуском с тем же токеном.
 
-### Проверка окружения
+### Первый запуск
+
+Установите .NET SDK 10 с ASP.NET Core Runtime 10, Python 3.9+ с модулем venv,
+Node.js 22.12+ с npm, OpenSSH Client и Hermes Agent. Команды `dotnet`, `node`, `npm`,
+`ssh`, `ssh-keygen` и `hermes` должны быть доступны в PATH. Для сборки нужен доступ
+к NuGet, PyPI и npm. Для туннеля нужен исходящий доступ к tunnelhunt.ru по TCP 2222.
 
 ```bash
+tar -xzf cs253-linux.tar.gz
+cd cs253-bigProject
+chmod +x start.sh
+# Только при первой настройке
+test -f .env || install -m 600 .env.example .env
+nano .env
+hermes model
 bash scripts/check_linux.sh
+./start.sh
 ```
 
-Скрипт ничего не устанавливает: он проверяет `.NET SDK 10+`, Python 3.9+ и модуль
-`venv`, наличие `clipspy`, запускает CLIPS-воркер и проверяет ответ на `ping`,
-смотрит `.env` и Hermes. Секреты не выводятся. Код возврата `1` означает, что
-обязательное условие не выполнено.
+В `.env` укажите токен бота `TELEGRAM_BOT_TOKEN`, числовые ID отправителей
+`TELEGRAM_ALLOWED_USERS` и ID дежурных `TELEGRAM_ADMIN_IDS` через запятую.
+Если дежурных нет, оставьте последнее поле пустым. Для оповещений задайте
+`SUPPORT_TELEGRAM_CHAT_ID`. Поля `TELEGRAM_MINI_APP_URL` и `CLIPS_PYTHON_PATH`
+можно оставить пустыми. Токены и базу Windows архив не содержит.
 
-### Полный цикл: сборка, тесты, публикация, запуск
+По умолчанию Linux использует модель из профиля Hermes (`$HERMES_HOME` или `~/.hermes`).
+Если нужен автозапуск LM Studio, установите `lms`, загрузите модель `google/gemma-4-e4b`,
+настройте Hermes на `http://127.0.0.1:1234/v1` с именем модели `pulse-gemma` и задайте
+`PULSE_LMSTUDIO=1` в `.env`. Для настроенного вручную MCP-профиля с сервером
+`it_support` используйте `./start.sh --skip-hermes-setup`.
+
+Скрипт создаёт Python-окружение, устанавливает clipspy, собирает решение и запускает тесты.
+Затем он устанавливает зависимости интерфейса из package-lock.json, проверяет TypeScript,
+собирает Vite и сервер Mini App, публикует MCP и проверяет подключение Hermes.
+Мини-приложение слушает 127.0.0.1:8766. Скрипт открывает для него публичный HTTPS-туннель,
+проверяет доступность и обновляет кнопку «Заявки» в Telegram. API требует подпись Telegram.
+Для остановки нажмите Ctrl+C. Журналы находятся в `artifacts/live.log`,
+`artifacts/polling.log` и `artifacts/hunt.log`.
+
+### Служебные команды
 
 ```bash
-chmod +x start.sh            # если файл скопирован без флага исполнения
-./start.sh                   # сборка + тесты + публикация + hermes gateway run
-./start.sh --mode mcp        # только MCP-сервер по stdio
-./start.sh --skip-launch     # сборка + тесты + публикация (CI)
-./start.sh --skip-tests      # быстрый перезапуск без тестов
-./start.sh --skip-hermes-setup
+./start.sh --skip-launch     # собрать и проверить без туннеля и Telegram
+./start.sh --skip-tests      # быстрый перезапуск
+./start.sh --mode mcp        # только MCP по stdio
 ```
-
-`start.sh` — функциональный аналог `start.ps1` с теми же шагами:
-
-1. проверяет `dotnet` и создаёт `ClipsEngine/.venv` (`bin/python3`), если его нет;
-2. при необходимости устанавливает `clipspy` из `ClipsEngine/requirements.txt`;
-3. создаёт `.env` из `.env.example`, если файла нет;
-4. собирает решение в Release, запускает Python-тесты CLIPS и `dotnet test`;
-5. публикует MCP-сервер в `dist/ItSupportMcp/TelegramMailMcp`;
-6. запускает `hermes gateway run` (или сам сервер в режиме `mcp`).
-
-### Зависимости (Debian/Ubuntu)
-
-```bash
-sudo apt install dotnet-sdk-10.0 python3 python3-venv python3-pip
-```
-
-Для Fedora/Arch используйте соответствующие пакеты `dotnet-sdk-10.0`, `python3`,
-`python3-virtualenv`/`python-pip`. Отдельный Python 3.11 не обязателен: подойдёт
-системный `python3` (3.9–3.14), для которого у `clipspy` есть wheel.
 
 ### Отличия от Windows
 
@@ -356,7 +413,7 @@ dotnet test ./cs253-bigProject.slnx
 
 ### WSL (Windows Subsystem for Linux)
 
-Проверено в WSL 2 (Ubuntu 24.04, ядро `5.15.153.1-microsoft-standard-WSL2`).
+Для WSL 2 используйте Linux-окружение.
 Команды те же:
 
 ```bash
@@ -379,7 +436,7 @@ rsync -a --exclude .venv --exclude bin --exclude obj --exclude dist \
 cd ~/cs253-bigProject && ./start.sh
 ```
 
-### Результаты фактической проверки на Linux
+### Прежняя проверка серверной части Linux до добавления Mini App
 
 Проверка выполнена в чистом контейнере `mcr.microsoft.com/dotnet/sdk:10.0`
 (Ubuntu 24.04, .NET SDK 10.0.405, Python 3.12, `clipspy 1.0.6`) на копии репозитория
@@ -472,7 +529,7 @@ hermes mcp test it_support
 SQLite, Telegram Bot API (getMe/getUpdates/sendMessage на двойнике и подключение шлюза к настоящему
 Telegram), обнаружение MCP-инструментов Hermes и агентный цикл Hermes с вызовом MCP проверены.
 Для завершения достаточно: `hermes model` (ключ провайдера и модель), `TELEGRAM_ALLOWED_USERS`
-в `%LOCALAPPDATA%\hermes\.env`, `SUPPORT_TELEGRAM_CHAT_ID` в `.env`, `hermes gateway run`, затем сообщение боту.
+и SUPPORT_TELEGRAM_CHAT_ID в .env проекта, запуск start.cmd, затем сообщение боту.
 Никакой код при этом менять не нужно.
 
 ## Безопасность и ограничения
@@ -513,5 +570,5 @@ Telegram), обнаружение MCP-инструментов Hermes и аге�
 Инструменты `server_status`, `telegram_*`, `email_*`, флаг `--env-file`, редактирование токена, локальный
 стенд `tools/MockIntegrations`, старый `scripts/mcp_smoke.py` (расширен новыми проверками) и DSH-бандл
 сохранены. Изменения в существующих файлах минимальны: в `Program.cs` добавлена регистрация новых служб
-и инструментов, в `ServerConfig` — новые параметры, в `TelegramService`/`EmailService` логика не менялась,
+и инструментов, в `ServerConfig` — новые параметры, в `TelegramService` добавлен признак пригодности сообщения для ответа,
 в `StatusTools` добавлены поля состояния без раскрытия секретов.

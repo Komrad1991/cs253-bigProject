@@ -112,6 +112,27 @@ public sealed class TelegramService
         return new TelegramUpdatesResult(messages.Count, nextOffset, messages);
     }
 
+    public async Task SendMiniAppAsync(long chatId, Uri url, CancellationToken ct)
+    {
+        var button = new { text = "Открыть заявки", web_app = new { url = url.AbsoluteUri } };
+        await CallAsync("sendMessage", new Dictionary<string, object?>
+        {
+            ["chat_id"] = chatId.ToString(CultureInfo.InvariantCulture),
+            ["text"] = "Откройте приложение кнопкой ниже. Если старая ссылка перестанет работать, отправьте /app.",
+            ["reply_markup"] = new { inline_keyboard = new[] { new[] { button } } }
+        }, ct);
+    }
+
+    public async Task ResetChatMenuAsync(long chatId, CancellationToken ct)
+    {
+        // A chat-specific URL would override the new default after the next reconnect.
+        await CallAsync("setChatMenuButton", new Dictionary<string, object?>
+        {
+            ["chat_id"] = chatId,
+            ["menu_button"] = new { type = "default" }
+        }, ct);
+    }
+
     public async Task<TelegramSendResult> SendMessageAsync(
         string chatId,
         string text,
@@ -205,6 +226,9 @@ public sealed class TelegramService
         }
 
         var text = GetOptionalString(message, "text") ?? GetOptionalString(message, "caption");
+        var canReply = updateType == "message" && !string.IsNullOrWhiteSpace(text)
+            && from.ValueKind == JsonValueKind.Object
+            && (!from.TryGetProperty("is_bot", out var bot) || bot.ValueKind == JsonValueKind.False);
         if (text is null)
         {
             text = message.TryGetProperty("photo", out _) ? "[photo]"
@@ -227,7 +251,7 @@ public sealed class TelegramService
             fromUsername,
             fromName,
             DateTimeOffset.FromUnixTimeSeconds(unixSeconds),
-            text);
+            text) { CanReply = canReply };
     }
 
     private async Task<JsonElement> CallAsync(

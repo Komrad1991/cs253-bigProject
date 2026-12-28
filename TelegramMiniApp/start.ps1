@@ -1,4 +1,4 @@
-param([ValidateSet("demo","live","menu","test")][string]$Mode = "demo")
+param([ValidateSet("build","demo","live","menu","test")][string]$Mode = "demo")
 $ErrorActionPreference = "Stop"
 Push-Location (Split-Path $PSScriptRoot)
 try {
@@ -18,6 +18,7 @@ try {
     dotnet build TelegramMiniApp -c Release --verbosity quiet
     if ($LASTEXITCODE) {throw "dotnet build failed"}
     $dll = "TelegramMiniApp/bin/Release/net10.0/TelegramMiniApp.dll"
+    if ($Mode -eq "build") { return }
     switch ($Mode) {
         "demo" {dotnet $dll --demo}
         "live" {dotnet $dll}

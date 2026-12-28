@@ -165,7 +165,10 @@ ClipsEngine/.venv/bin/python ./scripts/mcp_smoke.py --env-file ./.env.demo
 Пользователь в Telegram
    │  произвольный русский текст
    ▼
-Hermes Agent v1.0.8 (Telegram long polling) ──► LLM (провайдер и модель задаются в Hermes)
+TelegramMailMcp (getUpdates, проверка отправителя, sendMessage)
+   │
+   ▼
+Hermes Agent (chat --oneshot) ──► LLM (провайдер и модель задаются в Hermes)
    │  MCP over stdio, инструменты mcp__it_support__*
    ▼
 TelegramMailMcp.exe (C# / .NET 10)
@@ -320,7 +323,6 @@ CLIPS вернёт `NEEDS_TRIAGE` и `requires_clarification=true`; это пр�
   При пустом значении сервер честно возвращает `notification.required=true, sent=false` с ошибкой
   «SUPPORT_TELEGRAM_CHAT_ID не настроен», а не подменяет чат.
 - Для полноценной живой демонстрации пользователю нужно: получить API-ключ LLM-провайдера и выполнить
-  `hermes model`; указать `TELEGRAM_ALLOWED_USERS` (свой Telegram user id) в
-  `%LOCALAPPDATA%\hermes\.env`; указать `SUPPORT_TELEGRAM_CHAT_ID` в `.env` проекта; запустить
-  `hermes gateway run`; написать боту `@mmcscs253bot`. После этого тот же сценарий 3.1 пройдёт
+  `hermes model`; указать `TELEGRAM_ALLOWED_USERS` (свой Telegram user id) и `SUPPORT_TELEGRAM_CHAT_ID` в `.env` проекта; запустить
+  `start.cmd`; написать боту `@mmcscs253bot`. После этого тот же сценарий 3.1 пройдёт
   через настоящую LLM и реальные Telegram-чаты без изменения кода.

@@ -10,15 +10,16 @@
       3. запускает тесты CLIPS (Python) и .NET (xUnit);
       4. публикует MCP-сервер в dist\ItSupportMcp;
       5. запускает приложение:
-           hermes (по умолчанию) — настраивает MCP в Hermes, проверяет
-               подключение и запускает Telegram-шлюз hermes gateway run;
+           polling (по умолчанию) — настраивает MCP в Hermes, проверяет
+               подключение и запускает бота и Telegram Mini App;
            mcp — запускает опубликованный MCP-сервер по stdio как отдельный
                процесс (stdout занят JSON-RPC).
 
     При ошибке сборки или тестов запуск не выполняется.
 
 .PARAMETER Mode
-    hermes — боевой запуск Telegram-помощника через Hermes Agent (по умолчанию).
+    polling — бот и мини-приложение «Заявки» (по умолчанию).
+    hermes — прежний Hermes Gateway.
     mcp    — запуск только MCP-сервера по stdio.
 
 .PARAMETER SkipTests
@@ -32,7 +33,7 @@
 
 .EXAMPLE
     .\start.ps1
-    Сборка, тесты, публикация и запуск Hermes Gateway.
+    Сборка, тесты, публикация и запуск бота и мини-приложения.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1 -SkipLaunch
@@ -44,8 +45,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('hermes', 'mcp')]
-    [string]$Mode = 'hermes',
+    [ValidateSet('polling', 'hermes', 'mcp')]
+    [string]$Mode = 'polling',
 
     [switch]$SkipTests,
 
@@ -130,6 +131,13 @@ function Resolve-VenvPython {
     $candidate = Join-Path $RepoRoot "ClipsEngine\.venv\$scripts\python.exe"
     if (-not (Test-Path -LiteralPath $candidate)) {
         $candidate = Join-Path $RepoRoot "ClipsEngine\.venv\$scripts\python"
+    }
+    if (-not (Test-Path -LiteralPath $candidate)) {
+        $shared = Join-Path $RepoRoot ".venv\$scripts\python.exe"
+        if (Test-Path -LiteralPath $shared) {
+            & $shared -c 'import clips' 2>$null
+            if ($LASTEXITCODE -eq 0) { return $shared }
+        }
     }
     return $candidate
 }
@@ -251,8 +259,18 @@ function Test-PlaceholderToken {
     return ($Token -match 'replace_with|your_bot_token|123456789:')
 }
 
-function Start-HermesGateway {
+function Start-TelegramAssistant {
     $hermesCommand = Get-Command hermes -ErrorAction SilentlyContinue
+    $localHermes = Join-Path $RepoRoot '.pulse\agent314\Scripts\hermes.exe'
+    $localHome = Join-Path $RepoRoot 'artifacts\pulse-home'
+    if (($Mode -eq 'polling' -or $null -eq $hermesCommand) -and (Test-Path -LiteralPath $localHermes)) {
+        $hermesCommand = Get-Command $localHermes
+        if (-not $env:HERMES_HOME -and (Test-Path (Join-Path $localHome 'config.yaml'))) {
+            $env:HERMES_HOME = $localHome
+            $SkipHermesSetup = $true
+        }
+    }
+    $env:PYTHONUTF8 = '1'
     if ($null -eq $hermesCommand) {
         throw 'Команда hermes не найдена. Установите Hermes Agent, выполните scripts\setup_hermes.py и hermes model. Для запуска только MCP-сервера используйте -Mode mcp.'
     }
@@ -264,24 +282,51 @@ function Start-HermesGateway {
 
     if (-not $SkipHermesSetup) {
         Write-Step 'Настройка подключения Hermes к MCP-серверу'
-        Invoke-Native -FilePath $venvPython -Arguments @((Join-Path $RepoRoot 'scripts\setup_hermes.py'))
+        $setupArgs = @((Join-Path $RepoRoot 'scripts\setup_hermes.py'))
+        if ($Mode -eq 'polling') { $setupArgs += '--skip-telegram-env' }
+        Invoke-Native -FilePath $venvPython -Arguments $setupArgs
     }
     else {
         Write-Warn 'Настройка Hermes пропущена (-SkipHermesSetup); используется существующая конфигурация.'
     }
 
     Write-Step 'Проверка: Hermes видит MCP-сервер'
-    Invoke-Native -FilePath $hermesCommand.Source -Arguments @('mcp', 'test', 'it_support')
+    $previousAutomation = $env:AUTOMATION_ENABLED
+    try {
+        $env:AUTOMATION_ENABLED = 'false'
+        if ($hermesCommand.Source -eq $localHermes) {
+            # Pulse's bundled CLI needs the stdio SDK loaded before its dependency probe.
+            $python = Join-Path (Split-Path $localHermes) 'python.exe'
+            Invoke-Native -FilePath $python -Arguments @(
+                '-c', 'import mcp.client.stdio; from hermes_cli.main import main; main()', 'mcp', 'test', 'it_support'
+            )
+        }
+        else {
+            Invoke-Native -FilePath $hermesCommand.Source -Arguments @('mcp', 'test', 'it_support')
+        }
+    }
+    finally {
+        $env:AUTOMATION_ENABLED = $previousAutomation
+    }
 
     Write-Step 'Проверка готовности Hermes'
     $statusText = Get-CapturedOutput -FilePath $hermesCommand.Source -Arguments @('status')
     if ($statusText -match 'Providers:\s*none connected' -or $statusText -match 'Model:\s*\(not set\)') {
-        Write-Warn 'В Hermes не подключён LLM-провайдер или не выбрана модель. Шлюз запустится, но бот не сможет отвечать, пока вы не выполните "hermes model" в другом терминале и не перезапустите start.ps1.'
+        Write-Warn 'В Hermes не подключён LLM-провайдер или не выбрана модель. Бот не сможет отвечать, пока вы не выполните "hermes model" в другом терминале и не перезапустите start.ps1.'
     }
 
     $supportChat = Get-DotEnvValue -Path $envFile -Name 'SUPPORT_TELEGRAM_CHAT_ID'
     if ([string]::IsNullOrWhiteSpace($supportChat)) {
         Write-Warn 'SUPPORT_TELEGRAM_CHAT_ID не задан в .env: уведомления ответственным и ежедневный отчёт отправляться не будут.'
+    }
+
+    if ($Mode -eq 'polling') {
+        $env:HERMES_EXE = $hermesCommand.Source
+        Write-Step 'Запуск бота и мини-приложения «Заявки». Ctrl+C — остановить'
+        Invoke-Native -FilePath $venvPython -Arguments @(
+            '-X', 'utf8', (Join-Path $RepoRoot 'scripts\pulse_start.py')
+        )
+        return
     }
 
     $hermesEnvPath = (Get-CapturedOutput -FilePath $hermesCommand.Source -Arguments @('config', 'env-path')).Trim()
@@ -352,7 +397,19 @@ try {
         Invoke-PythonTests -Python $venvPython
 
         Write-Step 'Тесты .NET (xUnit: MCP-сервисы, SQLite, CLIPS, Telegram-двойник, автоматизация)'
-        Invoke-Native -FilePath 'dotnet' -Arguments @('test', $slnx, '-c', 'Release', '--no-build', '-v', 'minimal')
+        $previousPython = $env:CLIPS_PYTHON_PATH
+        try {
+            if (-not $previousPython) { $env:CLIPS_PYTHON_PATH = $venvPython }
+            Invoke-Native -FilePath 'dotnet' -Arguments @('test', $slnx, '-c', 'Release', '--no-build', '-v', 'minimal')
+        }
+        finally {
+            $env:CLIPS_PYTHON_PATH = $previousPython
+        }
+    }
+
+    if ($Mode -eq 'polling') {
+        Write-Step 'Сборка интерфейса и сервера Telegram Mini App'
+        & (Join-Path $RepoRoot 'TelegramMiniApp\start.ps1') -Mode build
     }
 
     Write-Step 'Публикация MCP-сервера'
@@ -380,7 +437,7 @@ try {
 
     Write-Host ''
     Write-Host 'ГОТОВО: сборка, тесты и публикация успешно выполнены.' -ForegroundColor Green
-    Start-HermesGateway
+    Start-TelegramAssistant
 }
 catch {
     Write-Host ''

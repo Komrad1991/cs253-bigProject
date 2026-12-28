@@ -1,3 +1,14 @@
+import { flushSync } from "react-dom";
+import { Choice, closeChoice } from "./Choice";
+import {
+  CircleDot,
+  Flag,
+  Layers,
+  Users,
+  Radio,
+  Send,
+  Search,
+} from "lucide-react";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -16,7 +27,7 @@ import {
   Palette,
 } from "lucide-react";
 import "@fontsource-variable/manrope";
-import art from "./flight.svg?raw";
+import { CircleCheck, Clock, Inbox } from "lucide-react";
 import "./style.css";
 
 const themes = [
@@ -30,7 +41,9 @@ function initialColor() {
   try {
     return Math.max(
       0,
-      themes.findIndex((t) => t[0] === localStorage.getItem("pulse.theme")),
+      themes.findIndex(
+        (t) => t[0] === (localStorage.getItem("pulse.theme") ?? "Ирис"),
+      ),
     );
   } catch {
     return 0;
@@ -192,24 +205,52 @@ function App() {
   const [reverse, back] = useState(false);
   function set(next: string) {
     if (next === screen) return;
-    back(
+    const previous =
       views.includes(next) &&
-        (!views.includes(screen) ||
-          views.indexOf(next) < views.indexOf(screen)),
-    );
-
-    warn("");
-    change(next);
-    window.scrollTo(0, 0);
+      (!views.includes(screen) || views.indexOf(next) < views.indexOf(screen));
+    const navigate = () => {
+      back(previous);
+      warn("");
+      change(next);
+    };
+    if (
+      !document.startViewTransition ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      navigate();
+      window.scrollTo(0, 0);
+      return;
+    }
+    document.documentElement.dataset.direction = previous ? "back" : "forward";
+    document.startViewTransition(() => flushSync(navigate));
   }
   const [saved, persist] = useState(true);
-  const [name, accent, bg, tint, pale, shade] = themes[color];
-  const style = Object.fromEntries(
-    [accent, bg, tint, pale, shade].map((c, i) => [
-      "--" + ["accent", "bg", "tint", "pale", "shade"][i],
-      "#" + c,
-    ]),
-  );
+  const [name, hex] = themes[color];
+  const style = {
+    "--brand": "#" + hex,
+    "--accent": ["#89afff", "#b69aff", "#64dfbd", "#ff92c4", "#b5c5df"][color],
+  };
+  const [period, range] = useState(7);
+  const recent = tickets.filter((t) => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - period + 1);
+    return new Date(t.created) >= start;
+  });
+  const done = recent.filter((t) =>
+    ["RESOLVED", "CLOSED"].includes(t.status),
+  ).length;
+  const percent = recent.length ? Math.round((done * 100) / recent.length) : 0;
+  const working = recent.filter((t) => t.status === "IN_PROGRESS").length;
+  const bars = Array.from({ length: period === 1 ? 8 : period }, (_, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - period + 1 + (period === 1 ? 0 : i));
+    return recent.filter((t) =>
+      period === 1
+        ? Math.floor(new Date(t.created).getHours() / 3) === i
+        : new Date(t.created).toDateString() === date.toDateString(),
+    ).length;
+  });
   function select(i: number) {
     choose(i);
     try {
@@ -228,15 +269,18 @@ function App() {
   const profile = screen === "profile";
   const stats = admin && screen === "list";
 
-  const shown = tickets.filter(
-    (t) =>
-      (!filter || t.status === filter) &&
-      (!source || source === t.source) &&
-      (!priority || priority === t.decision.priority) &&
-      (t.id + " " + t.title + " " + t.service_name)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+  const shown =
+    home && !admin
+      ? tickets
+      : tickets.filter(
+          (t) =>
+            (!filter || t.status === filter) &&
+            (!source || source === t.source) &&
+            (!priority || priority === t.decision.priority) &&
+            (t.id + " " + t.title + " " + t.service_name)
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+        );
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = new Date();
     day.setDate(day.getDate() - 6 + i);
@@ -256,8 +300,13 @@ function App() {
     if (!button) return;
     if (screen === "home") button.hide();
     else button.show();
-    button.onClick(goBack);
-    return () => button.offClick(goBack);
+    const handle = () => {
+      const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (dialog) closeChoice(dialog);
+      else goBack();
+    };
+    button.onClick(handle);
+    return () => button.offClick(handle);
   }, [screen, origin]);
 
   if (!user)
@@ -275,7 +324,7 @@ function App() {
     );
   return (
     <div className="shell" style={style as React.CSSProperties}>
-      <main>
+      <main key={screen}>
         <header>
           {home ? (
             <>
@@ -383,16 +432,109 @@ function App() {
               )}
             </>
           )}
-          {home && !admin && (
-            <button className="hero" onClick={() => set("new")}>
-              <div dangerouslySetInnerHTML={{ __html: art }} />
-              <strong>Нужна помощь?</strong>
-              <span>Опишите проблему</span>
-              <b>
-                <Plus size={19} />
-                Создать заявку
-              </b>
-            </button>
+          {((home && !admin) || stats) && (
+            <>
+              <div className="period">
+                {[1, 7, 30].map((n, i) => (
+                  <button
+                    key={n}
+                    aria-pressed={period === n}
+                    onClick={() => range(n)}
+                  >
+                    {["Сегодня", "7 дней", "30 дней"][i]}
+                  </button>
+                ))}
+              </div>
+              <div className="metrics">
+                <div>
+                  <b>
+                    <Inbox />
+                    Заявки
+                  </b>
+                  <strong>{recent.length}</strong>
+                  <div className="bars" aria-hidden="true">
+                    {bars.map((v, i) => (
+                      <i
+                        key={i}
+                        style={{
+                          height: 4 + (36 * v) / Math.max(1, ...bars),
+                          opacity: v ? 1 : 0.18,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <b>
+                    <CircleCheck />
+                    Решено
+                  </b>
+                  <svg className="gauge" viewBox="0 0 140 94">
+                    <defs>
+                      <linearGradient id="arc">
+                        <stop stopColor="var(--accent)" />
+                        <stop offset="1" stopColor="#f17bd3" />
+                      </linearGradient>
+                    </defs>
+                    {[0, 1].map((i) => (
+                      <path
+                        key={i}
+                        d="M 14 84 A 60 60 0 1 1 126 84"
+                        fill="none"
+                        stroke={i ? "url(#arc)" : "#494950"}
+                        strokeWidth="9"
+                        strokeLinecap="round"
+                        pathLength="100"
+                        strokeDasharray={i ? percent + " 100" : undefined}
+                        opacity={i && !percent ? 0 : 1}
+                      />
+                    ))}
+                    <text x="70" y="61">
+                      {recent.length ? percent + "%" : "—"}
+                    </text>
+                    <text x="70" y="81">
+                      {done} из {recent.length}
+                    </text>
+                  </svg>
+                </div>
+                <div>
+                  <b>
+                    <Clock />В работе
+                  </b>
+                  <strong>{working}</strong>
+                  <div className="meter">
+                    <i
+                      style={{
+                        width: (working * 100) / (recent.length || 1) + "%",
+                      }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <b>
+                    <CircleDot />
+                    Новые
+                  </b>
+                  <strong>{recent.length - done - working}</strong>
+                  <div className="meter pink">
+                    <i
+                      style={{
+                        width:
+                          ((recent.length - done - working) * 100) /
+                            (recent.length || 1) +
+                          "%",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+              {!admin && (
+                <button className="create" onClick={() => set("new")}>
+                  <Plus size={21} />
+                  Создать заявку
+                </button>
+              )}
+            </>
           )}
           {(home || (screen === "list" && !admin)) && (
             <>
@@ -410,41 +552,57 @@ function App() {
 
               {(admin || screen === "list") && (
                 <>
-                  <input
-                    aria-label="Поиск"
-                    placeholder="Номер, тема или сервис"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                  <div className="filters">
-                    {[
-                      [filter, chooseStatus, "Статус", labels],
-                      [priority, choosePriority, "Приоритет", priorities],
-                      [
-                        source,
-                        chooseSource,
-                        "Канал",
-                        {
-                          "Mini App": "Mini App",
-                          MCP: "MCP",
-                        },
-                      ],
-                    ].map(([v, fn, l, o]: any) => (
-                      <select
-                        key={l}
-                        aria-label={l}
-                        value={v}
-                        onChange={(e) => fn(e.target.value)}
-                      >
-                        <option value="">{l}</option>
-                        {Object.keys(o).map((k) => (
-                          <option key={k} value={k}>
-                            {o[k]}
-                          </option>
-                        ))}
-                      </select>
-                    ))}
+                  <div className="query">
+                    <Search size={19} />
+                    <input
+                      aria-label="Поиск"
+                      placeholder="Номер, тема или сервис"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                    />
                   </div>
+                  <div className="filters">
+                    <Choice
+                      label="Статус"
+                      icon={CircleDot}
+                      options={labels}
+                      value={filter}
+                      onChange={chooseStatus}
+                      reset="Все статусы"
+                    />
+                    <Choice
+                      label="Приоритет"
+                      icon={Flag}
+                      options={priorities}
+                      value={priority}
+                      onChange={choosePriority}
+                      reset="Все приоритеты"
+                    />
+                    <Choice
+                      label="Канал"
+                      icon={Send}
+                      options={{ "Mini App": "Mini App", MCP: "MCP" }}
+                      value={source}
+                      onChange={chooseSource}
+                      reset="Все каналы"
+                    />
+                  </div>
+                  {(query || filter || priority || source) && (
+                    <div className="filter-results">
+                      <span>Найдено: {shown.length}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          search("");
+                          chooseStatus("");
+                          choosePriority("");
+                          chooseSource("");
+                        }}
+                      >
+                        Сбросить всё
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
               {!shown.length && (
@@ -615,6 +773,15 @@ function App() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const missing =
+                  e.currentTarget.querySelector<HTMLButtonElement>(
+                    "[data-unset]",
+                  );
+                if (missing) {
+                  missing.focus();
+                  missing.click();
+                  return;
+                }
                 const body = Object.fromEntries(new FormData(e.currentTarget));
                 task(async () => {
                   show(await api("incidents", body, request));
@@ -656,42 +823,46 @@ function App() {
                     placeholder="Что произошло?"
                   />
                 </label>
-                <label>
-                  Категория
-                  <select name="category">
-                    <option value="Server">Сервер</option>
-                    <option value="Network">Сеть</option>
-                    <option value="Database">База данных</option>
-                    <option value="Access">Доступ</option>
-                    <option value="Application">Приложение</option>
-                    <option value="Hardware">Оборудование</option>
-                    <option value="Other">Другое</option>
-                  </select>
-                </label>
-                <label>
-                  Состояние сервиса
-                  <select name="service_status" required defaultValue="">
-                    <option disabled value="">
-                      Выберите состояние
-                    </option>
-                    <option value="unavailable">Недоступен</option>
-                    <option value="intermittent">Перебои</option>
-                    <option value="degraded">Замедление</option>
-                    <option value="operational">Работает</option>
-                  </select>
-                </label>
-                <label>
-                  Кого затронуло
-                  <select name="affected_scope" required defaultValue="">
-                    <option disabled value="">
-                      Выберите масштаб
-                    </option>
-                    <option value="single_user">Только меня</option>
-                    <option value="several_users">Несколько человек</option>
-                    <option value="team">Всю команду</option>
-                    <option value="whole_service">Всех пользователей</option>
-                  </select>
-                </label>
+
+                <Choice
+                  name="category"
+                  label="Категория"
+                  icon={Layers}
+                  initial="Server"
+                  options={{
+                    Server: "Сервер",
+                    Network: "Сеть",
+                    Database: "База данных",
+                    Access: "Доступ",
+                    Application: "Приложение",
+                    Hardware: "Оборудование",
+                    Other: "Другое",
+                  }}
+                />
+                <Choice
+                  name="service_status"
+                  label="Состояние сервиса"
+                  icon={Radio}
+                  placeholder="Выберите состояние"
+                  options={{
+                    unavailable: "Недоступен",
+                    intermittent: "Перебои",
+                    degraded: "Замедление",
+                    operational: "Работает",
+                  }}
+                />
+                <Choice
+                  name="affected_scope"
+                  label="Кого затронуло"
+                  icon={Users}
+                  placeholder="Выберите масштаб"
+                  options={{
+                    single_user: "Только меня",
+                    several_users: "Несколько человек",
+                    team: "Всю команду",
+                    whole_service: "Всех пользователей",
+                  }}
+                />
               </article>
               <button disabled={busy} className="primary">
                 Отправить заявку
@@ -700,7 +871,7 @@ function App() {
           )}
         </section>
       </main>
-      <nav>
+      <nav hidden={!views.includes(screen)}>
         {nav.map((v, i) => {
           const Icon = (
             admin

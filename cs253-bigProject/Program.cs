@@ -48,6 +48,15 @@ public static class Program
             return 2;
         }
 
+        var polling = hostArgs.Contains("--poll-telegram");
+        hostArgs = hostArgs.Where(arg => arg != "--poll-telegram").ToArray();
+        if (polling && (!config.Telegram.IsConfigured ||
+            !TelegramPollingService.TryParseUsers(config.Telegram.AllowedUsers, out _)))
+        {
+            Console.Error.WriteLine("Для опроса задайте TELEGRAM_BOT_TOKEN и TELEGRAM_ALLOWED_USERS (числовые ID через запятую) в .env проекта.");
+            return 2;
+        }
+
         var repository = new IncidentRepository(config.Incidents);
         try
         {
@@ -83,8 +92,24 @@ public static class Program
         builder.Services.AddSingleton<IncidentService>();
         builder.Services.AddHostedService<IncidentAutomationService>();
 
-        builder.Services
-            .AddMcpServer(options =>
+        if (polling)
+        {
+            builder.Services.AddSingleton<IHermesChat, HermesChat>();
+            builder.Services.AddHostedService<TelegramPollingService>();
+        }
+        else
+        {
+            AddStdioServer(builder.Services);
+        }
+
+        using var host = builder.Build();
+        await host.RunAsync();
+        return 0;
+    }
+
+    private static void AddStdioServer(IServiceCollection services)
+    {
+        services.AddMcpServer(options =>
             {
                 options.ServerInfo = new Implementation
                 {
@@ -107,10 +132,6 @@ public static class Program
             .WithTools<EmailTools>()
             .WithTools<StatusTools>()
             .WithTools<IncidentTools>();
-
-        using var host = builder.Build();
-        await host.RunAsync();
-        return 0;
     }
 
     private static HttpClient CreateHttpClient(TelegramConfig config)

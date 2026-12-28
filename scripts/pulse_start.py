@@ -1,0 +1,191 @@
+"""Start the bot and Mini App on Windows, Linux or macOS. Keep the tunnel and bot menu in sync."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import tempfile
+import subprocess as sp
+import time
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+EXE_SUFFIX = '.exe' if os.name == 'nt' else ''
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+OUT = ROOT / 'artifacts'
+OUT.mkdir(exist_ok=True)
+HOME = OUT / 'pulse-home'
+SERVER = ROOT / 'dist/ItSupportMcp' / ('TelegramMailMcp' + EXE_SUFFIX)
+DLL = 'TelegramMiniApp/bin/Release/net10.0/TelegramMiniApp.dll'
+ENV = ROOT / '.env'
+SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+       '-i', 'artifacts/tunnel_key', '-o', 'StrictHostKeyChecking=accept-new',
+       '-o', 'UserKnownHostsFile=artifacts/hosts', '-o', 'ServerAliveInterval=30',
+       '-o', 'ServerAliveCountMax=3', '-o', 'ExitOnForwardFailure=yes', '-o', 'ConnectTimeout=10',
+       '-R', '80:127.0.0.1:8766', '-p', '2222', 'guest@tunnelhunt.ru']
+
+
+def config():
+    settings = {}
+    for line in ENV.read_text(encoding='utf-8-sig').splitlines():
+        key, sep, value = line.strip().removeprefix('export ').partition('=')
+        if not sep or key.startswith('#'):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        settings[key.strip()] = value
+    for key in ('TELEGRAM_BOT_TOKEN', 'TELEGRAM_ALLOWED_USERS', 'TELEGRAM_ADMIN_IDS', 'PULSE_LMSTUDIO'):
+        if os.environ.get(key):
+            settings[key] = os.environ[key]
+    return settings
+
+
+def verify(url):
+    with urlopen(url+'/',timeout=12) as r:
+        if b'IT ' not in r.read(1000):
+            raise ValueError('Не найдена страница поддержки')
+    try:
+        urlopen(url+'/api/me',timeout=12)
+    except HTTPError as e:
+        if e.code == 401:
+            return
+    raise ValueError('Не подтверждена проверка Telegram')
+
+
+def set_menu(url):
+    verify(url)
+    settings = config()
+    token = settings['TELEGRAM_BOT_TOKEN']
+    def call(method, **params):
+        try:
+            req = Request('https://api.telegram.org/bot'+token+'/'+method,
+                          json.dumps(params).encode(), {'Content-Type':'application/json'})
+            with urlopen(req, timeout=20) as response:
+                return json.load(response)['result']
+        except Exception:
+            raise RuntimeError('Telegram API недоступен') from None
+    button = dict(type='web_app', text='Заявки', web_app=dict(url=url+'/'))
+    # The default menu may be cached by Telegram. Check the actual operator chat.
+    admin = settings.get('TELEGRAM_ADMIN_IDS', '').split(',')[0].strip()
+    uid = int(admin) if admin else None
+    if not call('setChatMenuButton', menu_button=button):
+        raise RuntimeError('Не обновлена общая кнопка')
+    if uid and call('getChatMenuButton', chat_id=uid) != button:
+        call('setChatMenuButton', menu_button=button, chat_id=uid)
+        if call('getChatMenuButton', chat_id=uid) != button:
+            raise RuntimeError('Не обновлена кнопка в чате')
+    if settings.get('TELEGRAM_MINI_APP_URL') != url:
+        data = ENV.read_text(encoding='utf-8-sig')
+        line = 'TELEGRAM_MINI_APP_URL=' + url
+        data, count = re.subn(r'(?m)^TELEGRAM_MINI_APP_URL=.*$', line, data)
+        if not count:
+            data = data.rstrip() + '\n' + line + '\n'
+        # A new file must not expose tokens through the default Linux umask.
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=ENV.parent,
+                                         prefix='.env.', delete=False) as stream:
+            tmp = Path(stream.name)
+            stream.write(data)
+        try:
+            tmp.replace(ENV)
+        finally:
+            tmp.unlink(missing_ok=True)
+    print('Кнопка «Заявки» проверена.', flush=True)
+
+
+def model():
+    lms = shutil.which('lms') or str(Path.home() / '.lmstudio/bin' / ('lms' + EXE_SUFFIX))
+    try:
+        urlopen('http://127.0.0.1:1234/v1/models',timeout=3).close()
+    except OSError:
+        sp.run([lms,'server','start','--port','1234'],check=True)
+    with urlopen('http://127.0.0.1:1234/v1/models',timeout=10) as r:
+        if not any(m['id']=='pulse-gemma' for m in json.load(r)['data']):
+            sp.run([lms,'load','google/gemma-4-e4b','--context-length','32768','--identifier','pulse-gemma'],check=True)
+
+
+def launch(cmd, name):
+    with (OUT/name).open('wb') as log:
+        return sp.Popen(cmd,stdout=log,stderr=sp.STDOUT,stdin=sp.DEVNULL)
+
+
+def main(app=None, agent=None, tunnel=None):
+    import socket
+    with socket.socket() as lock:
+        try:
+            lock.bind(('127.0.0.1',18766))
+        except OSError:
+            print('Пульс уже запущен.')
+            return
+        settings = config()
+        if not SERVER.is_file() or not Path(DLL).is_file():
+            raise SystemExit('Сначала соберите проект через start.sh или start.cmd.')
+        if not re.fullmatch(r'\d+(?:\s*,\s*\d+)*', settings.get('TELEGRAM_ALLOWED_USERS', '').strip()):
+            raise SystemExit('Заполните TELEGRAM_ALLOWED_USERS в .env числовыми ID через запятую.')
+        local_profile = Path(os.environ.get('HERMES_HOME', '')).resolve() == HOME
+        if settings.get('PULSE_LMSTUDIO', '1' if local_profile else '0') == '1':
+            print('Проверка модели в LM Studio…', flush=True)
+            try:
+                model()
+            except (OSError, sp.CalledProcessError) as error:
+                raise SystemExit('Ошибка LM Studio. Проверьте lms и наличие google/gemma-4-e4b.') from error
+        if not Path('artifacts/tunnel_key').exists():
+            sp.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','pulse','-f','artifacts/tunnel_key'],check=True)
+        if os.name == 'posix':
+            (OUT / 'tunnel_key').chmod(0o600)
+        current = None
+        try:
+            while True:
+                if app is None or app.poll() is not None:
+                    app = launch(['dotnet',DLL],'live.log')
+                    for _ in range(40):
+                        if app.poll() is not None:
+                            raise SystemExit('Ошибка мини-приложения. Проверьте artifacts/live.log.')
+                        try:
+                            verify('http://127.0.0.1:8766')
+                            break
+                        except OSError:
+                            time.sleep(0.5)
+                    else:
+                        raise SystemExit('Мини-приложение не отвечает. Проверьте artifacts/live.log.')
+                    print('Мини-приложение работает на порту 8766.', flush=True)
+                if agent is None or agent.poll() is not None:
+                    if agent is not None and agent.returncode == 2:
+                        raise SystemExit('Ошибка конфигурации бота. Проверьте artifacts/polling.log.')
+                    print('Запуск опроса Telegram через MCP…', flush=True)
+                    agent = launch([SERVER, '--env-file', ENV, '--poll-telegram'], 'polling.log')
+                if tunnel is None or tunnel.poll() is not None:
+                    print('Подключение HTTPS-туннеля…', flush=True)
+                    tunnel = launch(SSH,'hunt.log')
+                    current = None
+                if current is None:
+                    text = (OUT/'hunt.log').read_text(encoding='utf8',errors='replace')
+                    match = re.search(r'https://[a-zA-Z0-9-]+[.]tunnelhunt[.]ru', text)
+                    if match:
+                        try:
+                            set_menu(match[0])
+                            current = match[0]
+                            print('Готово. Откройте «Заявки» в чате бота.', flush=True)
+                        except (OSError,ValueError,RuntimeError) as error:
+                            print('Повтор проверки туннеля:',type(error).__name__,flush=True)
+                time.sleep(8)
+        finally:
+            for proc in (tunnel,agent,app):
+                if proc and proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)
+                    except sp.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+
+
+if __name__ == '__main__':
+    # A service manager may stop only the supervisor. Run the same cleanup as Ctrl+C.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        main()
+    except KeyboardInterrupt:
+        print('Пульс остановлен.')

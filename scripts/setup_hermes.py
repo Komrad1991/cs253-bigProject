@@ -46,14 +46,14 @@ def publish_hint() -> str:
 
 
 def hermes_home() -> Path:
+    override = os.environ.get("HERMES_HOME")
+    if override:
+        return Path(override).expanduser()
     local = os.environ.get("LOCALAPPDATA")
     if local:
         candidate = Path(local) / "hermes"
         if candidate.exists():
             return candidate
-    override = os.environ.get("HERMES_HOME")
-    if override:
-        return Path(override).expanduser()
     return Path.home() / ".hermes"
 
 
@@ -209,8 +209,8 @@ def main() -> int:
     print("  1. Connect an LLM to Hermes (API key or OAuth):  hermes model")
     print("  2. Check the connection and tools:              hermes doctor")
     print("  3. Allow your Telegram account (if not set):    set TELEGRAM_ALLOWED_USERS in")
-    print(f"     {home / '.env'}")
-    print("  4. Run the gateway:                             hermes gateway run")
+    print(f"     {ROOT / '.env'}")
+    print("  4. Start Telegram polling:                      start.cmd or ./start.sh")
     print("  5. Write to the bot in Telegram and verify the incident appears in SQLite.")
     return 0
 

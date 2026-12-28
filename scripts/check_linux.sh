@@ -81,6 +81,13 @@ for path in \
     "ClipsEngine/clips_worker.py" \
     "ClipsEngine/requirements.txt" \
     "ClipsEngine/rules/templates.clp" \
+    "scripts/pulse_start.py" \
+    "miniapp/index.html" \
+    "miniapp/admin.html" \
+    "miniapp/desk-login.html" \
+    "miniapp/style.css" \
+    "frontend/package-lock.json" \
+    "TelegramMiniApp/TelegramMiniApp.csproj" \
     "scripts/setup_hermes.py" \
     "start.sh"; do
     if [[ -f "$REPO_ROOT/$path" ]]; then
@@ -170,6 +177,20 @@ if [[ -n "$PYTHON_CANDIDATE" && -f "$REPO_ROOT/ClipsEngine/clips_worker.py" ]]; 
 else
     fail 'проверка воркера невозможна: нет Python или ClipsEngine/clips_worker.py'
 fi
+
+section 'Telegram Mini App'
+if command -v node >/dev/null && version_at_least "$(node -p process.versions.node)" 22.12; then
+    ok "Node.js $(node -v)"
+else
+    fail 'Для сборки интерфейса нужен Node.js 22.12+'
+fi
+for tool in npm ssh ssh-keygen; do
+    if command -v "$tool" >/dev/null; then
+        ok "$tool найден"
+    else
+        fail "Не найдена команда $tool"
+    fi
+done
 
 section 'конфигурация и Hermes'
 if [[ -f "$REPO_ROOT/.env" ]]; then
