@@ -17,8 +17,15 @@ def test_cloudflare_command(monkeypatch):
         launcher.cloudflared_command()
 
 
+@pytest.mark.parametrize("provider,domain,log", [
+    ("cloudflare", "trycloudflare.com", launcher.TUNNEL_LOG),
+    ("tunnelhunt", "tunnelhunt.ru", "hunt.log"),
+])
 @pytest.mark.parametrize("slow_start", [False, True])
-def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start):
+def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start, provider, domain, log):
+    monkeypatch.setenv("PULSE_TUNNEL", provider)
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: name)
+    (tmp_path / "tunnel_key").touch()
     import socket
 
     monkeypatch.setattr(socket, "socket", MagicMock())
@@ -42,10 +49,10 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start):
         process = MagicMock()
         process.poll.return_value = None
         processes.append(process)
-        if name == launcher.TUNNEL_LOG:
+        if name == log:
             assert launcher.config()["TELEGRAM_MINI_APP_URL"] == ""
             (tmp_path / name).write_text(
-                f"INF |  https://quick-{len(processes)}.trycloudflare.com  |"
+                f"INF |  https://quick-{len(processes)}.{domain}  |"
             )
             if slow_start and len(processes) == 3:
                 (tmp_path / name).write_text("precheck")
@@ -64,7 +71,7 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start):
     def sleep(seconds):
         clock[0] += seconds
         if slow_start and clock[0] == 340:
-            (tmp_path / launcher.TUNNEL_LOG).write_text("https://quick-3.trycloudflare.com")
+            (tmp_path / log).write_text(f"https://quick-3.{domain}")
         assert clock[0] < (660 if slow_start else 180)
 
     monkeypatch.setattr(launcher, "launch", spawn)
@@ -73,8 +80,26 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start):
     monkeypatch.setattr(launcher.time, "monotonic", lambda: clock[0])
     with pytest.raises(KeyboardInterrupt):
         launcher.main()
+    assert len(menus) == 3
     assert menus[0] == menus[1] and menus[2] != menus[1]
     assert len(processes) == 4
     assert launcher.config()["TELEGRAM_MINI_APP_URL"] == ""
     processes[2].terminate.assert_not_called()
     processes[-1].terminate.assert_called_once()
+
+
+def test_tunnel_selection(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher, "OUT", tmp_path)
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: name)
+    monkeypatch.delenv("CLOUDFLARED_BIN", raising=False)
+    assert launcher.tunnel_config({})[1][0] == "cloudflared"
+    with pytest.raises(SystemExit, match="PULSE_TUNNEL"):
+        launcher.tunnel_config({"PULSE_TUNNEL": "invalid"})
+    run = MagicMock(side_effect=lambda *a, **kw: (tmp_path / "tunnel_key").touch())
+    monkeypatch.setattr(launcher.sp, "run", run)
+    for _ in range(2):
+        _, cmd, log, pattern = launcher.tunnel_config({"PULSE_TUNNEL": "tunnelhunt"})
+        assert cmd[0] == "ssh" and cmd[-1] == "guest@tunnelhunt.ru"
+        assert "80:127.0.0.1:8766" in cmd and log == "hunt.log"
+        assert not pattern.search("https://fake.tunnelhunt.ru.example.org")
+    run.assert_called_once()

@@ -19,6 +19,7 @@ def run(*args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["polling", "mcp", "demo"], default="polling")
+    parser.add_argument("--tunnel", choices=["cloudflare", "tunnelhunt"])
     parser.add_argument("--skip-launch", action="store_true")
     parser.add_argument("--skip-tests", action="store_true")
     parser.add_argument("--skip-hermes-setup", action="store_true")
@@ -77,9 +78,8 @@ def main():
     hermes = os.environ.get("HERMES_EXE") or shutil.which("hermes")
     if not hermes:
         sys.exit("Установите Hermes Agent и выполните hermes model")
-    from scripts.pulse_start import cloudflared_command
-
-    cloudflared_command()
+    if args.tunnel:
+        os.environ["PULSE_TUNNEL"] = args.tunnel
     os.environ.update(HERMES_EXE=hermes, PYTHONUTF8="1")
     if not args.skip_hermes_setup:
         run("scripts/setup_hermes.py", "--skip-telegram-env")

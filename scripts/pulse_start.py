@@ -43,6 +43,37 @@ def cloudflared_command():
     return [binary, "tunnel", "--url", LOCAL_URL]
 
 
+HUNT_URL = re.compile(r"https://[a-z0-9][a-z0-9-]*\.tunnelhunt\.ru(?=[\s/|]|$)", re.I)
+
+
+def tunnel_config(settings):
+    provider = settings.get("PULSE_TUNNEL", "cloudflare").strip().lower()
+    if provider == "cloudflare":
+        return "Cloudflare Quick Tunnel", cloudflared_command(), TUNNEL_LOG, QUICK_URL
+    if provider != "tunnelhunt":
+        raise SystemExit("PULSE_TUNNEL должен быть cloudflare или tunnelhunt")
+    ssh = shutil.which("ssh")
+    if not ssh:
+        raise SystemExit("Для Tunnelhunt нужен клиент OpenSSH (ssh)")
+    key = OUT / "tunnel_key"
+    if not key.exists():
+        keygen = shutil.which("ssh-keygen")
+        if not keygen:
+            raise SystemExit("Для создания ключа Tunnelhunt нужен ssh-keygen")
+        sp.run([keygen, "-q", "-t", "ed25519", "-N", "", "-C", "pulse", "-f", str(key)],
+               check=True, stdin=sp.DEVNULL)
+        key.chmod(0o600)
+    command = [
+        ssh, "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+        "-i", str(key), "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "UserKnownHostsFile=artifacts/hosts", "-o", "ServerAliveInterval=30",
+        "-o", "ServerAliveCountMax=3", "-o", "ExitOnForwardFailure=yes",
+        "-o", "ConnectTimeout=10", "-R", "80:127.0.0.1:8766",
+        "-p", "2222", "guest@tunnelhunt.ru",
+    ]
+    return "Tunnelhunt", command, "hunt.log", HUNT_URL
+
+
 def config():
     settings = {}
     for line in ENV.read_text(encoding="utf-8-sig").splitlines():
@@ -58,6 +89,7 @@ def config():
         "TELEGRAM_ALLOWED_USERS",
         "TELEGRAM_ADMIN_IDS",
         "PULSE_LMSTUDIO",
+        "PULSE_TUNNEL",
     ):
         if os.environ.get(key):
             settings[key] = os.environ[key]
@@ -179,6 +211,7 @@ def main(app=None, agent=None, tunnel=None):
                 "Внимание! Все пользователи бота получат доступ к Hermes и его инструментам.",
                 flush=True,
             )
+        provider, command, log, pattern = tunnel_config(settings)
         local_profile = Path(os.environ.get("HERMES_HOME", "")).resolve() == HOME
         if settings.get("PULSE_LMSTUDIO", "1" if local_profile else "0") == "1":
             print("Проверка модели в LM Studio…", flush=True)
@@ -188,7 +221,6 @@ def main(app=None, agent=None, tunnel=None):
                 raise SystemExit(
                     "Ошибка LM Studio. Проверьте lms и наличие google/gemma-4-e4b."
                 ) from error
-        command = cloudflared_command()
         save_url("")
         current = None
         unavailable_since = None
@@ -224,31 +256,31 @@ def main(app=None, agent=None, tunnel=None):
                     )
                 if tunnel is not None and tunnel.poll() is not None:
                     print(
-                        f"cloudflared завершился с кодом {tunnel.returncode}. См. artifacts/{TUNNEL_LOG}",
+                        f"{provider} завершился с кодом {tunnel.returncode}. См. artifacts/{log}",
                         flush=True,
                     )
                     save_url("")
                     tunnel = None
                     time.sleep(5)
                 if tunnel is None:
-                    print("Подключение Cloudflare Quick Tunnel…", flush=True)
-                    tunnel = launch(command, TUNNEL_LOG)
+                    print(f"Подключение {provider}…", flush=True)
+                    tunnel = launch(command, log)
                     started = time.monotonic()
                     current = None
                     unavailable_since = None
                     next_check = 0
                     menu_ready = False
                 if current is None:
-                    text = (OUT / TUNNEL_LOG).read_text(
+                    text = (OUT / log).read_text(
                         encoding="utf8", errors="replace"
                     )
-                    match = QUICK_URL.search(text)
+                    match = pattern.search(text)
                     if match:
                         current = match[0]
                         print(f"Проверяем адрес {current}", flush=True)
                     elif time.monotonic() - started >= URL_TIMEOUT:
                         print(
-                            f"Cloudflare не выдал адрес за {URL_TIMEOUT} с. Перезапуск. См. artifacts/cloudflared.log",
+                            f"{provider} не выдал адрес за {URL_TIMEOUT} с. Перезапуск. См. artifacts/{log}",
                             flush=True,
                         )
                         stop(tunnel)

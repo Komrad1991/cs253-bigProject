@@ -7,9 +7,9 @@ clipspy определяет приоритет. Браузерные стран
 
 ## Запуск
 
-Нужны Python 3.11–3.14 с venv и pip, cloudflared и настроенный Hermes Agent.
-На Linux проверьте наличие команд `python3`, `cloudflared`, `hermes`.
-Установите [cloudflared для Linux или Windows](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
+Нужны Python 3.11–3.14 с venv и pip, настроенный Hermes Agent и клиент выбранного туннеля.
+Для Tunnelhunt нужны `ssh` и `ssh-keygen` из OpenSSH. Для Cloudflare нужен `cloudflared`.
+Для Cloudflare установите [cloudflared для Linux или Windows](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
 Проверьте `cloudflared --version`. Если программа вне PATH, задайте переменную окружения
 `CLOUDFLARED_BIN` с полным путём к исполняемому файлу перед запуском. Для локального
 демо, тестов и режима MCP туннель не нужен.
@@ -49,6 +49,21 @@ hermes model
 по-прежнему задаются только через `TELEGRAM_ADMIN_IDS`. Для закрытого бота укажите
 список доверенных ID. После изменения .env перезапустите бота.
 
+### Выбор туннеля Mini App
+
+Задайте в `.env` значение `PULSE_TUNNEL=tunnelhunt` или `PULSE_TUNNEL=cloudflare` (по умолчанию).
+Для смены туннеля остановите «Пульс» через Ctrl+C и запустите снова.
+Разовый параметр `--tunnel` имеет приоритет над переменной окружения и файлом `.env`.
+
+| Система | Tunnelhunt | Cloudflare |
+| --- | --- | --- |
+| Linux / macOS | `./start.sh --tunnel tunnelhunt` | `./start.sh --tunnel cloudflare` |
+| Windows | `.\start.cmd --tunnel tunnelhunt` | `.\start.cmd --tunnel cloudflare` |
+
+Tunnelhunt подключается к `guest@tunnelhunt.ru` по SSH на порту 2222.
+При первом запуске скрипт создаёт отдельный ключ `artifacts/tunnel_key`.
+Журнал подключения сохраняется в `artifacts/hunt.log`. Cloudflared для этого режима не нужен.
+
 ### Cloudflare Quick Tunnel
 
 Скрипт сам запускает `cloudflared tunnel --url http://127.0.0.1:8766`.
@@ -56,13 +71,15 @@ hermes model
 выдаёт временную общедоступную ссылку HTTPS на trycloudflare.com без аккаунта и домена.
 Режим предназначен для разработки и тестирования. Доступ к данным защищён авторизацией Telegram.
 
+### Оба режима
+
 После проверки адреса скрипт сохраняет его в TELEGRAM_MINI_APP_URL и обновляет кнопку
-«Заявки». При ошибке Telegram повторяет обновление через 15 секунд. Если cloudflared
+«Заявки». При ошибке Telegram повторяет обновление через 15 секунд. Если процесс туннеля
 завершился, за 5 минут не выдал адрес или выданный адрес недоступен 5 минут подряд,
 скрипт перезапускает туннель. При смене адреса запросите свежую кнопку через /app.
 После остановки туннеля старая ссылка перестаёт работать.
 
-Журналы находятся в `artifacts/live.log`, `artifacts/polling.log` и `artifacts/cloudflared.log`.
+Журналы находятся в `artifacts/live.log`, `artifacts/polling.log` и `artifacts/cloudflared.log` либо `artifacts/hunt.log`.
 На Linux журнал туннеля можно посмотреть командой `tail -F artifacts/cloudflared.log`.
 
 Администратор определяется по ID из подписанного Telegram initData. Сервер
