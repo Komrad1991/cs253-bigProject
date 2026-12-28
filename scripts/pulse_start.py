@@ -20,37 +20,25 @@ if not __package__:
     sys.path.insert(0, str(ROOT))
 
 from backend.access import parse_allowed_users
+
 OUT = ROOT / "artifacts"
 OUT.mkdir(exist_ok=True)
 HOME = OUT / "pulse-home"
 ENV = ROOT / ".env"
-SSH = [
-    "ssh",
-    "-T",
-    "-o",
-    "BatchMode=yes",
-    "-o",
-    "IdentitiesOnly=yes",
-    "-i",
-    "artifacts/tunnel_key",
-    "-o",
-    "StrictHostKeyChecking=accept-new",
-    "-o",
-    "UserKnownHostsFile=artifacts/hosts",
-    "-o",
-    "ServerAliveInterval=30",
-    "-o",
-    "ServerAliveCountMax=3",
-    "-o",
-    "ExitOnForwardFailure=yes",
-    "-o",
-    "ConnectTimeout=10",
-    "-R",
-    "80:127.0.0.1:8766",
-    "-p",
-    "2222",
-    "guest@tunnelhunt.ru",
-]
+LOCAL_URL = "http://127.0.0.1:8766"
+TUNNEL_LOG = "cloudflared.log"
+QUICK_URL = re.compile(
+    r"https://[a-z0-9][a-z0-9-]*\.trycloudflare\.com(?=[\s/|]|$)", re.I
+)
+
+
+def cloudflared_command():
+    binary = shutil.which(os.environ.get("CLOUDFLARED_BIN") or "cloudflared")
+    if not binary:
+        raise SystemExit(
+            "Не найден cloudflared. Установите его и добавьте в PATH: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+        )
+    return [binary, "tunnel", "--url", LOCAL_URL]
 
 
 def config():
@@ -87,7 +75,6 @@ def verify(url):
 
 
 def set_menu(url):
-    verify(url)
     settings = config()
     token = settings["TELEGRAM_BOT_TOKEN"]
 
@@ -113,10 +100,16 @@ def set_menu(url):
         call("setChatMenuButton", menu_button=button, chat_id=uid)
         if call("getChatMenuButton", chat_id=uid) != button:
             raise RuntimeError("Не обновлена кнопка в чате")
-    if settings.get("TELEGRAM_MINI_APP_URL") != url:
+    print("Кнопка «Заявки» проверена.", flush=True)
+
+
+def save_url(url):
+    if config().get("TELEGRAM_MINI_APP_URL", "") != url:
         data = ENV.read_text(encoding="utf-8-sig")
         line = "TELEGRAM_MINI_APP_URL=" + url
-        data, count = re.subn(r"(?m)^TELEGRAM_MINI_APP_URL=.*$", line, data)
+        data, count = re.subn(
+            r"(?m)^[ \t]*(?:export[ \t]+)?TELEGRAM_MINI_APP_URL[ \t]*=.*$", line, data
+        )
         if not count:
             data = data.rstrip() + "\n" + line + "\n"
         # A new file must not expose tokens through the default Linux umask.
@@ -129,7 +122,6 @@ def set_menu(url):
             tmp.replace(ENV)
         finally:
             tmp.unlink(missing_ok=True)
-    print("Кнопка «Заявки» проверена.", flush=True)
 
 
 def model():
@@ -181,7 +173,10 @@ def main(app=None, agent=None, tunnel=None):
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
         if allowed is None:
-            print("Внимание! Все пользователи бота получат доступ к Hermes и его инструментам.", flush=True)
+            print(
+                "Внимание! Все пользователи бота получат доступ к Hermes и его инструментам.",
+                flush=True,
+            )
         local_profile = Path(os.environ.get("HERMES_HOME", "")).resolve() == HOME
         if settings.get("PULSE_LMSTUDIO", "1" if local_profile else "0") == "1":
             print("Проверка модели в LM Studio…", flush=True)
@@ -191,25 +186,12 @@ def main(app=None, agent=None, tunnel=None):
                 raise SystemExit(
                     "Ошибка LM Studio. Проверьте lms и наличие google/gemma-4-e4b."
                 ) from error
-        if not Path("artifacts/tunnel_key").exists():
-            sp.run(
-                [
-                    "ssh-keygen",
-                    "-q",
-                    "-t",
-                    "ed25519",
-                    "-N",
-                    "",
-                    "-C",
-                    "pulse",
-                    "-f",
-                    "artifacts/tunnel_key",
-                ],
-                check=True,
-            )
-        if os.name == "posix":
-            (OUT / "tunnel_key").chmod(0o600)
+        command = cloudflared_command()
+        save_url("")
         current = None
+        failures = 0
+        next_check = 0
+        menu_ready = False
         try:
             while True:
                 if app is None or app.poll() is not None:
@@ -220,7 +202,7 @@ def main(app=None, agent=None, tunnel=None):
                                 "Ошибка мини-приложения. Проверьте artifacts/live.log."
                             )
                         try:
-                            verify("http://127.0.0.1:8766")
+                            verify(LOCAL_URL)
                             break
                         except OSError:
                             time.sleep(0.5)
@@ -238,36 +220,80 @@ def main(app=None, agent=None, tunnel=None):
                     agent = launch(
                         [sys.executable, "-m", "backend.polling"], "polling.log"
                     )
-                if tunnel is None or tunnel.poll() is not None:
-                    print("Подключение HTTPS-туннеля…", flush=True)
-                    tunnel = launch(SSH, "hunt.log")
+                if tunnel is not None and tunnel.poll() is not None:
+                    print(
+                        f"cloudflared завершился с кодом {tunnel.returncode}. См. artifacts/{TUNNEL_LOG}",
+                        flush=True,
+                    )
+                    save_url("")
+                    tunnel = None
+                    time.sleep(5)
+                if tunnel is None:
+                    print("Подключение Cloudflare Quick Tunnel…", flush=True)
+                    tunnel = launch(command, TUNNEL_LOG)
+                    started = time.monotonic()
                     current = None
+                    failures = 0
+                    next_check = 0
+                    menu_ready = False
                 if current is None:
-                    text = (OUT / "hunt.log").read_text(
+                    text = (OUT / TUNNEL_LOG).read_text(
                         encoding="utf8", errors="replace"
                     )
-                    match = re.search(r"https://[a-zA-Z0-9-]+[.]tunnelhunt[.]ru", text)
+                    match = QUICK_URL.search(text)
                     if match:
-                        try:
-                            set_menu(match[0])
-                            current = match[0]
-                            print("Готово. Откройте «Заявки» в чате бота.", flush=True)
-                        except (OSError, ValueError, RuntimeError) as error:
-                            print(
-                                "Повтор проверки туннеля:",
-                                type(error).__name__,
-                                flush=True,
-                            )
-                time.sleep(8)
+                        current = match[0]
+                    elif time.monotonic() - started > 90:
+                        print(
+                            "Cloudflare не выдал адрес за 90 с. Перезапуск. См. artifacts/cloudflared.log",
+                            flush=True,
+                        )
+                        stop(tunnel)
+                if current and time.monotonic() >= next_check:
+                    try:
+                        verify(current)
+                    except (OSError, ValueError) as error:
+                        failures += 1
+                        print(
+                            f"Адрес Cloudflare пока недоступен ({error}, попытка {failures}/6).",
+                            flush=True,
+                        )
+                        next_check = time.monotonic() + 8
+                        if failures >= 6:
+                            stop(tunnel)
+                    else:
+                        failures = 0
+                        if not menu_ready:
+                            save_url(current)
+                            try:
+                                set_menu(current)
+                            except (OSError, RuntimeError, ValueError) as error:
+                                print(
+                                    f"Не удалось обновить меню: {error}. Повтор через 15 с.",
+                                    flush=True,
+                                )
+                            else:
+                                menu_ready = True
+                                print(
+                                    f"Готово. Откройте «Заявки» в чате бота. {current}",
+                                    flush=True,
+                                )
+                        next_check = time.monotonic() + (60 if menu_ready else 15)
+                time.sleep(2)
         finally:
             for proc in (tunnel, agent, app):
-                if proc and proc.poll() is None:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=10)
-                    except sp.TimeoutExpired:
-                        proc.kill()
-                        proc.wait()
+                stop(proc)
+            save_url("")
+
+
+def stop(proc):
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except sp.TimeoutExpired:
+            proc.kill()
+            proc.wait()
 
 
 if __name__ == "__main__":

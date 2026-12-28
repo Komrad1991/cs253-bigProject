@@ -67,8 +67,11 @@ def handle(update, allowed):
         and chat["id"] == user
         and text in ("/app", "/start", "/start miniapp")
     ):
-        url = dotenv_values(s.SETTINGS).get("TELEGRAM_MINI_APP_URL") or s.env(
-            "TELEGRAM_MINI_APP_URL", ""
+        url = (
+            dotenv_values(s.SETTINGS).get(
+                "TELEGRAM_MINI_APP_URL", s.env("TELEGRAM_MINI_APP_URL", "")
+            )
+            or ""
         )
         if urlparse(url).scheme != "https" or not urlparse(url).hostname:
             reply(user, "Приложение пока недоступно. Повторите /app через минуту.")

@@ -7,8 +7,13 @@ clipspy определяет приоритет. Браузерные стран
 
 ## Запуск
 
-Нужны Python 3.11–3.14 с venv и pip, OpenSSH Client и настроенный Hermes Agent.
-На Linux проверьте наличие команд `python3`, `ssh`, `ssh-keygen`, `hermes`.
+Нужны Python 3.11–3.14 с venv и pip, cloudflared и настроенный Hermes Agent.
+На Linux проверьте наличие команд `python3`, `cloudflared`, `hermes`.
+Установите [cloudflared для Linux или Windows](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
+Проверьте `cloudflared --version`. Если программа вне PATH, задайте переменную окружения
+`CLOUDFLARED_BIN` с полным путём к исполняемому файлу перед запуском. Для локального
+демо, тестов и режима MCP туннель не нужен.
+
 При первом запуске нужен доступ к PyPI. На Windows используйте `python` вместо `python3`.
 
 ```bash
@@ -44,10 +49,21 @@ hermes model
 по-прежнему задаются только через `TELEGRAM_ADMIN_IDS`. Для закрытого бота укажите
 список доверенных ID. После изменения .env перезапустите бота.
 
-Сервер слушает 127.0.0.1:8766. Скрипт открывает публичный HTTPS-туннель через
-tunnelhunt.ru (исходящий TCP 2222), проверяет авторизацию API и обновляет кнопку
-«Заявки» и TELEGRAM_MINI_APP_URL. Если адрес изменился, отправьте боту /app.
-Журналы находятся в artifacts/live.log, polling.log и hunt.log.
+### Cloudflare Quick Tunnel
+
+Скрипт сам запускает `cloudflared tunnel --url http://127.0.0.1:8766`.
+[Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+выдаёт временную общедоступную ссылку HTTPS на trycloudflare.com без аккаунта и домена.
+Режим предназначен для разработки и тестирования. Доступ к данным защищён авторизацией Telegram.
+
+После проверки адреса скрипт сохраняет его в TELEGRAM_MINI_APP_URL и обновляет кнопку
+«Заявки». При ошибке Telegram повторяет обновление через 15 секунд. Если cloudflared
+завершился, за 90 секунд не выдал адрес или шесть проверок подряд не удались,
+скрипт перезапускает туннель. При смене адреса запросите свежую кнопку через /app.
+После остановки туннеля старая ссылка перестаёт работать.
+
+Журналы находятся в `artifacts/live.log`, `artifacts/polling.log` и `artifacts/cloudflared.log`.
+На Linux журнал туннеля можно посмотреть командой `tail -F artifacts/cloudflared.log`.
 
 Администратор определяется по ID из подписанного Telegram initData. Сервер
 защищает /desk, /api/admin/panel, общую очередь и смену статусов. Пользователь

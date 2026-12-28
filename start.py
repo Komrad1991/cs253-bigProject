@@ -77,13 +77,16 @@ def main():
     hermes = os.environ.get("HERMES_EXE") or shutil.which("hermes")
     if not hermes:
         sys.exit("Установите Hermes Agent и выполните hermes model")
-    if not all(shutil.which(x) for x in ["ssh", "ssh-keygen"]):
-        sys.exit("Нужен OpenSSH Client")
+    from scripts.pulse_start import cloudflared_command
+
+    cloudflared_command()
     os.environ.update(HERMES_EXE=hermes, PYTHONUTF8="1")
     if not args.skip_hermes_setup:
         run("scripts/setup_hermes.py", "--skip-telegram-env")
     subprocess.run([hermes, "mcp", "test", "it_support"], check=True)
-    os.execv(sys.executable, [sys.executable, "-X", "utf8", "-m", "scripts.pulse_start"])
+    os.execv(
+        sys.executable, [sys.executable, "-X", "utf8", "-m", "scripts.pulse_start"]
+    )
 
 
 if __name__ == "__main__":

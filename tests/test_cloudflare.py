@@ -1,0 +1,70 @@
+from unittest.mock import MagicMock
+import pytest
+from scripts import pulse_start as launcher
+
+
+def test_cloudflare_command(monkeypatch):
+    monkeypatch.setattr(launcher.shutil, "which", lambda _: "/bin/cloudflared")
+    assert launcher.cloudflared_command() == [
+        "/bin/cloudflared",
+        "tunnel",
+        "--url",
+        "http://127.0.0.1:8766",
+    ]
+    assert not launcher.QUICK_URL.search("https://fake.trycloudflare.com.example.org")
+    monkeypatch.setattr(launcher.shutil, "which", lambda _: None)
+    with pytest.raises(SystemExit, match="cloudflared"):
+        launcher.cloudflared_command()
+
+
+def test_reconnect_and_retry_menu(tmp_path, monkeypatch):
+    import socket
+
+    monkeypatch.setattr(socket, "socket", MagicMock())
+    monkeypatch.setattr(launcher, "OUT", tmp_path)
+    monkeypatch.setattr(launcher, "ENV", tmp_path / ".env")
+    launcher.ENV.write_text(
+        "TELEGRAM_BOT_TOKEN=test\nTELEGRAM_ALLOWED_USERS=*\nTELEGRAM_MINI_APP_URL=https://old.test\n"
+    )
+    monkeypatch.setattr(launcher, "cloudflared_command", lambda: ["cloudflared"])
+    monkeypatch.setattr(launcher, "verify", lambda url: None)
+    monkeypatch.setattr(launcher, "model", lambda: None)
+    processes = []
+    menus = []
+    clock = [100]
+
+    def spawn(cmd, name):
+        process = MagicMock()
+        process.poll.return_value = None
+        processes.append(process)
+        if name == launcher.TUNNEL_LOG:
+            assert launcher.config()["TELEGRAM_MINI_APP_URL"] == ""
+            (tmp_path / name).write_text(
+                f"INF |  https://quick-{len(processes)}.trycloudflare.com  |"
+            )
+        return process
+
+    def menu(url):
+        assert launcher.config()["TELEGRAM_MINI_APP_URL"] == url
+        menus.append(url)
+        if len(menus) == 1:
+            raise RuntimeError("offline")
+        if len(menus) == 2:
+            processes[-1].poll.return_value = 1
+        if len(menus) == 3:
+            raise KeyboardInterrupt
+
+    def sleep(seconds):
+        clock[0] += seconds
+        assert clock[0] < 180
+
+    monkeypatch.setattr(launcher, "launch", spawn)
+    monkeypatch.setattr(launcher, "set_menu", menu)
+    monkeypatch.setattr(launcher.time, "sleep", sleep)
+    monkeypatch.setattr(launcher.time, "monotonic", lambda: clock[0])
+    with pytest.raises(KeyboardInterrupt):
+        launcher.main()
+    assert menus[0] == menus[1] and menus[2] != menus[1]
+    assert len(processes) == 4
+    assert launcher.config()["TELEGRAM_MINI_APP_URL"] == ""
+    processes[-1].terminate.assert_called_once()
