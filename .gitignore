@@ -30,3 +30,8 @@ Data/*.db-wal
 Data/*.db-journal
 .venv/
 ClipsEngine/.venv/
+
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-*

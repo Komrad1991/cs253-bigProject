@@ -1,6 +1,6 @@
 # Telegram and email MCP
 
-This configuration-only bundle connects the local `TelegramMailMcp.exe` server over stdio under the namespace `telegram_mail`.
+This configuration-only bundle connects the local `python -m backend.server` server over stdio under the namespace `telegram_mail`.
 
 ## Tools
 

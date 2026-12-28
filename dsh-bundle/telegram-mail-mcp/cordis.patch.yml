@@ -4,9 +4,9 @@
       config:
         serverName: telegram_mail
         transport: stdio
-        command: 'C:\Users\Daniil\source\repos\cs253-bigProject\dist\TelegramMailMcp\TelegramMailMcp.exe'
-        args: []
-        cwd: 'C:\Users\Daniil\source\repos\cs253-bigProject'
+        command: '/path/to/cs253-python/.venv/bin/python'
+        args: ['-m', 'backend.server']
+        cwd: '/path/to/cs253-python'
         startupTimeoutMs: 15000
         toolCallTimeoutMs: 60000
         failOnStartupError: true
