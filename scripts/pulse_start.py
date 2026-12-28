@@ -44,14 +44,24 @@ def cloudflared_command():
 
 
 HUNT_URL = re.compile(r"https://[a-z0-9][a-z0-9-]*\.tunnelhunt\.ru(?=[\s/|]|$)", re.I)
+TUNA_URL = re.compile(r"https://[a-z0-9][a-z0-9.-]*\.a\.(?:2na\.am|tuna\.free)(?=[\s/|]|$)", re.I)
 
 
 def tunnel_config(settings):
     provider = settings.get("PULSE_TUNNEL", "cloudflare").strip().lower()
     if provider == "cloudflare":
         return "Cloudflare Quick Tunnel", cloudflared_command(), TUNNEL_LOG, QUICK_URL
+    if provider == "tuna":
+        binary = shutil.which(os.environ.get("TUNA_BIN") or "tuna")
+        if not binary:
+            raise SystemExit("Не найден клиент Tuna. Установите его и выполните tuna login")
+        subdomain = settings.get("TUNA_SUBDOMAIN", "").strip()
+        command = [binary, "http", LOCAL_URL, "--inspect=false"]
+        if subdomain:
+            command.append(f"--subdomain={subdomain}")
+        return "Tuna", command, "tuna.log", TUNA_URL
     if provider != "tunnelhunt":
-        raise SystemExit("PULSE_TUNNEL должен быть cloudflare или tunnelhunt")
+        raise SystemExit("PULSE_TUNNEL должен быть cloudflare, tunnelhunt или tuna")
     ssh = shutil.which("ssh")
     if not ssh:
         raise SystemExit("Для Tunnelhunt нужен клиент OpenSSH (ssh)")
@@ -90,6 +100,7 @@ def config():
         "TELEGRAM_ADMIN_IDS",
         "PULSE_LMSTUDIO",
         "PULSE_TUNNEL",
+        "TUNA_SUBDOMAIN",
     ):
         if os.environ.get(key):
             settings[key] = os.environ[key]

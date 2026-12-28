@@ -19,7 +19,7 @@ def run(*args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["polling", "mcp", "demo"], default="polling")
-    parser.add_argument("--tunnel", choices=["cloudflare", "tunnelhunt"])
+    parser.add_argument("--tunnel", choices=["cloudflare", "tunnelhunt", "tuna"])
     parser.add_argument("--skip-launch", action="store_true")
     parser.add_argument("--skip-tests", action="store_true")
     parser.add_argument("--skip-hermes-setup", action="store_true")

@@ -51,18 +51,24 @@ hermes model
 
 ### Выбор туннеля Mini App
 
-Задайте в `.env` значение `PULSE_TUNNEL=tunnelhunt` или `PULSE_TUNNEL=cloudflare` (по умолчанию).
+Задайте в `.env` значение `PULSE_TUNNEL=tunnelhunt`, `PULSE_TUNNEL=cloudflare` (по умолчанию) или `PULSE_TUNNEL=tuna`.
 Для смены туннеля остановите «Пульс» через Ctrl+C и запустите снова.
 Разовый параметр `--tunnel` имеет приоритет над переменной окружения и файлом `.env`.
 
-| Система | Tunnelhunt | Cloudflare |
+| Система | Tunnelhunt | Cloudflare | Tuna |
 | --- | --- | --- |
-| Linux / macOS | `./start.sh --tunnel tunnelhunt` | `./start.sh --tunnel cloudflare` |
-| Windows | `.\start.cmd --tunnel tunnelhunt` | `.\start.cmd --tunnel cloudflare` |
+| Linux / macOS | `./start.sh --tunnel tunnelhunt` | `./start.sh --tunnel cloudflare` | `./start.sh --tunnel tuna` |
+| Windows | `.\start.cmd --tunnel tunnelhunt` | `.\start.cmd --tunnel cloudflare` | `.\start.cmd --tunnel tuna` |
 
 Tunnelhunt подключается к `guest@tunnelhunt.ru` по SSH на порту 2222.
 При первом запуске скрипт создаёт отдельный ключ `artifacts/tunnel_key`.
-Журнал подключения сохраняется в `artifacts/hunt.log`. Cloudflared для этого режима не нужен.
+Журнал подключения сохраняется в `artifacts/hunt.log` или `artifacts/tuna.log`. Cloudflared для этого режима не нужен.
+
+### Tuna
+
+Установите [клиент Tuna](https://tuna.am/en/docs/tunnels/http/) и авторизуйте его командой `tuna login`.
+В `.env` задайте `PULSE_TUNNEL=tuna`. Для запуска скрипт вызывает `tuna http http://127.0.0.1:8766 --inspect=false`, читает HTTPS-адрес из журнала `artifacts/tuna.log` и автоматически обновляет кнопку Mini App.
+Tuna предоставляет бесплатный постоянный поддомен. Чтобы его использовать, задайте имя, выданное вашему аккаунту, в `TUNA_SUBDOMAIN`.
 
 ### Cloudflare Quick Tunnel
 
@@ -79,7 +85,7 @@ Tunnelhunt подключается к `guest@tunnelhunt.ru` по SSH на по�
 скрипт перезапускает туннель. При смене адреса запросите свежую кнопку через /app.
 После остановки туннеля старая ссылка перестаёт работать.
 
-Журналы находятся в `artifacts/live.log`, `artifacts/polling.log` и `artifacts/cloudflared.log` либо `artifacts/hunt.log`.
+Журналы находятся в `artifacts/live.log`, `artifacts/polling.log` и `artifacts/cloudflared.log` либо `artifacts/hunt.log` или `artifacts/tuna.log`.
 На Linux журнал туннеля можно посмотреть командой `tail -F artifacts/cloudflared.log`.
 
 Администратор определяется по ID из подписанного Telegram initData. Сервер

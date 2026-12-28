@@ -20,6 +20,7 @@ def test_cloudflare_command(monkeypatch):
 @pytest.mark.parametrize("provider,domain,log", [
     ("cloudflare", "trycloudflare.com", launcher.TUNNEL_LOG),
     ("tunnelhunt", "tunnelhunt.ru", "hunt.log"),
+    ("tuna", "a.2na.am", "tuna.log"),
 ])
 @pytest.mark.parametrize("slow_start", [False, True])
 def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start, provider, domain, log):
@@ -35,6 +36,7 @@ def test_reconnect_and_retry_menu(tmp_path, monkeypatch, slow_start, provider, d
         "TELEGRAM_BOT_TOKEN=test\nTELEGRAM_ALLOWED_USERS=*\nTELEGRAM_MINI_APP_URL=https://old.test\n"
     )
     monkeypatch.setattr(launcher, "cloudflared_command", lambda: ["cloudflared"])
+    monkeypatch.setattr(launcher, "tunnel_config", lambda settings: launcher._real_tunnel_config_for_test(settings)) if False else None
     def verify(url):
         if slow_start and url != launcher.LOCAL_URL and clock[0] < 580:
             raise OSError(-2, "Name or service not known")
@@ -93,6 +95,12 @@ def test_tunnel_selection(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.shutil, "which", lambda name: name)
     monkeypatch.delenv("CLOUDFLARED_BIN", raising=False)
     assert launcher.tunnel_config({})[1][0] == "cloudflared"
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: name)
+    label, cmd, log, pattern = launcher.tunnel_config({"PULSE_TUNNEL": "tuna"})
+    assert label == "Tuna" and cmd == ["tuna", "http", "http://127.0.0.1:8766", "--inspect=false"]
+    assert log == "tuna.log" and pattern.search("https://abc-123.a.2na.am")
+    assert pattern.search("https://abc.a.tuna.free")
+    assert not pattern.search("https://abc.a.2na.am.evil.org")
     with pytest.raises(SystemExit, match="PULSE_TUNNEL"):
         launcher.tunnel_config({"PULSE_TUNNEL": "invalid"})
     run = MagicMock(side_effect=lambda *a, **kw: (tmp_path / "tunnel_key").touch())
